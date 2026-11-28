@@ -24,10 +24,16 @@ local CAPABILITIES = {
 local MEDIA = {
   {
     host = "*.scdn.co",
+    headers = {
+      ["accept-encoding"] = "identity"
+    },
     fallbackHosts = { "i.scdn.co", "charts-images.scdn.co", "mosaic.scdn.co" }
   },
   {
     host = "*.spotifycdn.com",
+    headers = {
+      ["accept-encoding"] = "identity"
+    },
     fallbackHosts = { "image-cdn-ak.spotifycdn.com", "image-cdn-fa.spotifycdn.com", "pickasso.spotifycdn.com" }
   }
 }
