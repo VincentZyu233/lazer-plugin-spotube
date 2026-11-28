@@ -70,9 +70,10 @@ local function search_candidates(query_text)
     return candidates
   end
 
+  local seen_ids = {}
   local function traverse(node)
     if type(node) ~= "table" then return end
-    if node.videoId and type(node.videoId) == "string" then
+    if node.videoId and type(node.videoId) == "string" and not seen_ids[node.videoId] then
       local title = ""
       local uploader = ""
       local durationMs = 0
@@ -105,24 +106,103 @@ local function search_candidates(query_text)
         end
       end
 
-      table.insert(candidates, {
-        id = node.videoId,
-        title = title,
-        uploader = uploader,
-        durationMs = durationMs
-      })
-      if #candidates >= 6 then return end
+      if string.len(title) > 0 then
+        seen_ids[node.videoId] = true
+        table.insert(candidates, {
+          id = node.videoId,
+          title = title,
+          uploader = uploader,
+          durationMs = durationMs
+        })
+        if #candidates >= 8 then return end
+      end
     end
 
     for _, v in pairs(node) do
       if type(v) == "table" then
         traverse(v)
-        if #candidates >= 6 then return end
+        if #candidates >= 8 then return end
       end
     end
   end
 
   traverse(res)
+  return candidates
+end
+
+--- 通过 YouTube Web 全局搜索候选音轨 (P0 兜底：彻底解决敏感词屏蔽、特殊单曲与长篇原声在 YouTube Music 过滤丢失问题)
+local function search_youtube_web(query_text)
+  if not query_text or query_text == "" then return {} end
+
+  local payload = {
+    context = {
+      client = {
+        clientName = "WEB",
+        clientVersion = "2.20231204.01.00",
+        hl = "en",
+        gl = "US"
+      }
+    },
+    query = query_text
+  }
+
+  local url = constants.HOST_YOUTUBE .. "/youtubei/v1/search"
+  local headers = {
+    ["Content-Type"] = "application/json",
+    ["User-Agent"] = constants.USER_AGENT_DESKTOP,
+    ["Origin"] = constants.HOST_YOUTUBE,
+    ["Referer"] = constants.HOST_YOUTUBE .. "/"
+  }
+
+  local res = http.post(url, payload, headers)
+  local candidates = {}
+  if not res or type(res) ~= "table" then
+    return candidates
+  end
+
+  local seen_ids = {}
+  local function traverse_web(node)
+    if type(node) ~= "table" then return end
+    if node.videoRenderer and type(node.videoRenderer) == "table" then
+      local v = node.videoRenderer
+      local vid = v.videoId
+      if vid and type(vid) == "string" and not seen_ids[vid] then
+        seen_ids[vid] = true
+        local title = (v.title and v.title.runs and v.title.runs[1] and v.title.runs[1].text) or ""
+        local uploader = (v.ownerText and v.ownerText.runs and v.ownerText.runs[1] and v.ownerText.runs[1].text) or ""
+        local dur_str = (v.lengthText and v.lengthText.simpleText) or ""
+        local durationMs = 0
+        if string.find(dur_str, ":", 1, true) then
+          local parts = {}
+          for part in string.gmatch(dur_str, "[^:]+") do
+            table.insert(parts, tonumber(part) or 0)
+          end
+          if #parts == 2 then
+            durationMs = (parts[1] * 60 + parts[2]) * 1000
+          elseif #parts == 3 then
+            durationMs = (parts[1] * 3600 + parts[2] * 60 + parts[3]) * 1000
+          end
+        end
+
+        table.insert(candidates, {
+          id = vid,
+          title = title,
+          uploader = uploader,
+          durationMs = durationMs
+        })
+        if #candidates >= 8 then return end
+      end
+    end
+
+    for _, sub in pairs(node) do
+      if type(sub) == "table" then
+        traverse_web(sub)
+        if #candidates >= 8 then return end
+      end
+    end
+  end
+
+  traverse_web(res)
   return candidates
 end
 
@@ -335,21 +415,36 @@ function stream_service.resolve_stream(args)
     return nil, "无法确定曲目标题与艺术家"
   end
 
-  local candidates = search_candidates(query)
-  local best_cand = nil
+  local track_info = {
+    id = clean_id,
+    title = title,
+    artist = artist,
+    durationMs = durationMs
+  }
 
-  if candidates and #candidates > 0 then
-    best_cand = matcher.find_best_match({
-      id = clean_id,
-      title = title,
-      artist = artist,
-      durationMs = durationMs
-    }, candidates)
-    best_cand = best_cand or candidates[1]
+  local best_cand = nil
+  local best_score = 0
+
+  -- 优先通道 1: YouTube Music 纯音频单曲检索
+  local yt_music_candidates = search_candidates(query)
+  if yt_music_candidates and #yt_music_candidates > 0 then
+    best_cand, best_score = matcher.find_best_match(track_info, yt_music_candidates)
+  end
+
+  -- 备用通道 2: YouTube Web 全局视频检索 (当未匹配到或得分不理想时触发，覆盖敏感词/非纯音频/长单曲)
+  if not best_cand or best_score < 0.55 then
+    local web_candidates = search_youtube_web(query)
+    if web_candidates and #web_candidates > 0 then
+      local web_cand, web_score = matcher.find_best_match(track_info, web_candidates)
+      if web_cand and web_score > best_score then
+        best_cand = web_cand
+        best_score = web_score
+      end
+    end
   end
 
   if not best_cand or not best_cand.id then
-    return nil, "YouTube 未能匹配到对应曲目: " .. query
+    return nil, "未能高精度匹配到有效音轨: " .. query
   end
 
   -- 6. 提取音频裸流

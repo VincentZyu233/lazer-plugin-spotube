@@ -75,9 +75,19 @@ function matcher.score(track, candidate)
   local target_duration = tonumber(track.durationMs) or 0
   local cand_duration = tonumber(candidate.durationMs) or 0
 
-  -- 1. 标题匹配度 (+0.3)
+  -- 0. 时长硬熔断判定 (Hard Veto): 若时长相差悬殊，直接一票否决 (0.0 分)，杜绝同艺人误匹配
+  if target_duration >= 45000 and cand_duration > 0 then
+    local diff_ms = math.abs(cand_duration - target_duration)
+    if diff_ms > 35000 and (diff_ms / target_duration) > 0.18 then
+      return 0.0
+    end
+  end
+
+  -- 1. 标题匹配度 (+0.4)
+  local is_title_matched = false
   if string.len(target_title) > 0 and string.find(cand_title, target_title, 1, true) then
-    confidence = confidence + 0.3
+    confidence = confidence + 0.4
+    is_title_matched = true
   else
     -- 分词匹配
     local words = matcher.words(target_title)
@@ -89,8 +99,17 @@ function matcher.score(track, candidate)
       end
     end
     if total_words > 0 and (matched_words / total_words) >= 0.75 then
-      confidence = confidence + 0.25
+      confidence = confidence + 0.35
+      is_title_matched = true
+    elseif total_words > 0 and (matched_words / total_words) >= 0.5 then
+      confidence = confidence + 0.2
+      is_title_matched = true
     end
+  end
+
+  -- 若标题核心词完全未命中 (0 重合)，直接熔断 0 分，防止同艺人其他热门歌曲冒充
+  if not is_title_matched and string.len(target_title) > 0 then
+    return 0.0
   end
 
   -- 2. 上传者/艺人匹配度 (+0.3)
@@ -102,14 +121,14 @@ function matcher.score(track, candidate)
     end
   end
 
-  -- 3. 时长误差判定 (+0.1 ~ +0.2)
+  -- 3. 时长精细匹配 (+0.1 ~ +0.2)
   if target_duration > 0 and cand_duration > 0 then
     local diff_ms = math.abs(cand_duration - target_duration)
-    if diff_ms <= 10000 then
-      -- 误差 <= 10 秒，极高概率为官方录音室原版
+    if diff_ms <= 8000 then
+      -- 误差 <= 8 秒，极高概率为官方录音室原版
       confidence = confidence + 0.2
-    elseif diff_ms <= 30000 then
-      -- 误差 <= 30 秒
+    elseif diff_ms <= 20000 then
+      -- 误差 <= 20 秒
       confidence = confidence + 0.1
     end
   end
@@ -150,13 +169,13 @@ function matcher.find_best_match(track, candidates)
     end
   end
 
-  -- 设定最低接纳门槛 0.35
-  if max_score >= 0.35 then
+  -- 严格置信度门槛保护 (>= 0.45)：杜绝盲目兜底无关歌曲
+  if max_score >= 0.45 then
     return best_cand, max_score
   end
 
-  -- 若未能达到高置信度门槛，回退至首个候选或 nil
-  return candidates[1], max_score
+  -- 未能达到置信度门槛，返回 nil 触发备用通道或兜底
+  return nil, max_score
 end
 
 return matcher
