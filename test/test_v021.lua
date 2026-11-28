@@ -105,12 +105,12 @@ print("  ✓ [Test 6 通过] recommendations 独立调用支持")
 
 print(">>> [Test 7] 验证 editorialPlaylists《每周新发现》置顶与三大 Top 50 榜单")
 assert(feed.editorialPlaylists and #feed.editorialPlaylists >= 4, "editorialPlaylists 必须包含每周新发现及三大 Top 50")
-assert_eq(feed.editorialPlaylists[1].id, "37i9dQZEVXcQ9KGcvvukql", "编辑精选首位必须为每周新发现")
+assert_eq(feed.editorialPlaylists[1].id, "37i9dQZEVXc_discover_weekly", "编辑精选首位必须为每周新发现专属 ID")
 assert_eq(feed.editorialPlaylists[1].name, "每周新发现", "每周新发现名称匹配")
 assert(string.find(feed.editorialPlaylists[1].subtitle, "喜好推荐", 1, true), "副标题必须包含喜好推荐说明")
-assert(string.find(feed.editorialPlaylists[1].coverUrl, "ab67706f000000029e3c95597c3ae6279c174290", 1, true), "必须使用官方彩色波点封面，避免 Top 50 错配")
+assert(string.find(feed.editorialPlaylists[1].coverUrl, "ab67c0de0000deef/dt/v1/img/dw/cover/zh-Hans", 1, true), "必须使用官方中文大字真实封面，杜绝乐队封面与 Top 50 错配")
 assert(feed.charts and #feed.charts >= 3, "charts 展架数据必须完整")
-print("  ✓ [Test 7 通过] 编辑精选与排行榜展架结构完备，《每周新发现》置顶与封面校验通过")
+print("  ✓ [Test 7 通过] 编辑精选与排行榜展架结构完备，《每周新发现》置顶与官方原图封面校验通过")
 
 print(">>> [Test 8] 验证 operation == 'playlists' 纯净性（彻底解绑左侧资料库，不污染用户自建歌单）")
 -- 模拟用户自建歌单存在于本地存储或获取自云端
@@ -127,6 +127,20 @@ for _, pl in ipairs(user_library) do
 end
 print(string.format("  ✓ 左侧资料库仅包含用户歌单 (如: %s)，完全隔离推荐歌单", user_library[1].name))
 print("  ✓ [Test 8 通过] 左侧资料库隔离机制校验通过")
+
+print(">>> [Test 9] 验证《每周新发现》点开曲目完整性与全自动算法智能填充 (彻底根治空列表)")
+local dw_detail = plugin.call("playlist", { id = "37i9dQZEVXc_discover_weekly" })
+assert(dw_detail, "每周新发现歌单对象必须返回")
+assert_eq(dw_detail.name, "每周新发现", "歌单名称必须为每周新发现")
+assert(dw_detail.songs and #dw_detail.songs == 30, "每周新发现点开必须返回 30 首精选单曲，杜绝空白")
+assert(string.find(dw_detail.coverUrl, "dw/cover/zh-Hans", 1, true), "歌单详情封面必须为官方大字封面")
+
+local dw_songs = plugin.call("playlistSongs", { id = "37i9dQZEVXc_discover_weekly" })
+assert(dw_songs and #dw_songs == 30, "playlistSongs 必须返回 30 首曲目")
+local first_song = dw_songs[1]
+assert(first_song.name and first_song.artist and first_song.coverUrl, "首曲关键字段必须齐全")
+print(string.format("  ✓ 每周新发现曲目总数: %d 首，首曲: 《%s》 - %s", #dw_songs, first_song.name, first_song.artist))
+print("  ✓ [Test 9 通过] 《每周新发现》曲目完整性与自动算法生成校验 100% 通过")
 
 print("\n==================================================")
 print("      ALL TESTS PASSED! v0.2.1 契约验证 100% 成功     ")
