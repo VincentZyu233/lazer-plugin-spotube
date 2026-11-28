@@ -227,7 +227,19 @@ local function extract_player_stream(video_id)
       end
     end
 
-    local chosen = itag_map[251] or itag_map[140] or itag_map[250] or itag_map[249] or itag_map[139] or webm_list[1] or m4a_list[1]
+    local quality = store.get("setting:audio_quality") or "high"
+    local chosen = nil
+
+    if quality == "standard" then
+      -- 标准偏好: 优先 AAC 128k (itag 140) -> Opus 160k (251) -> AAC 48k (139) -> 其它
+      chosen = itag_map[140] or itag_map[251] or itag_map[139] or itag_map[250] or m4a_list[1] or webm_list[1]
+    elseif quality == "low" then
+      -- 省流偏好: 优先 Opus 70k/50k (itag 250/249) -> AAC 48k (139) -> 其它
+      chosen = itag_map[250] or itag_map[249] or itag_map[139] or itag_map[140] or itag_map[251] or webm_list[1] or m4a_list[1]
+    else
+      -- 默认高保真: 优先 Opus 160k (itag 251) -> AAC 128k (140) -> 其它
+      chosen = itag_map[251] or itag_map[140] or itag_map[250] or itag_map[249] or itag_map[139] or webm_list[1] or m4a_list[1]
+    end
 
     if chosen and chosen.url then
       local mime = chosen.mimeType or "audio/webm; codecs=\"opus\""

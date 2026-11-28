@@ -19,6 +19,22 @@ local CAPABILITIES = {
   "artistAlbums"
 }
 
+-- 注册 Lazer 扩展设置项 (音频流质量与偏好)
+if host and type(host.add_setting) == "function" then
+  pcall(host.add_setting, {
+    id = "audio_quality",
+    type = "select",
+    title = "音频流质量与偏好",
+    subtitle = "控制从音频源提取直链时的默认编码偏好",
+    default = "high",
+    options = {
+      { value = "high", label = "高保真音质 (Opus ~160kbps)" },
+      { value = "standard", label = "标准音质 (AAC ~128kbps)" },
+      { value = "low", label = "流畅/省流模式 (Opus ~70kbps)" }
+    }
+  })
+end
+
 function plugin.call(operation, args)
   args = args or {}
 
