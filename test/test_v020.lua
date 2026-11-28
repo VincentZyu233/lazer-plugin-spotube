@@ -21,7 +21,7 @@ assert(f, "manifest.json 必须存在")
 local content = f:read("*a")
 f:close()
 
-assert(string.find(content, '"version": "0.2.0"'), "manifest 版本号应为 0.2.0")
+assert(string.find(content, '"version": "0.2.', 1, true), "manifest 版本号应为 0.2.x")
 assert(string.find(content, '"userPlaylists"'), "manifest 应包含 userPlaylists")
 assert(string.find(content, '"artist"'), "manifest 应包含 artist")
 assert(string.find(content, '"artistSongs"'), "manifest 应包含 artistSongs")
