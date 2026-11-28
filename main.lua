@@ -13,10 +13,23 @@ local CAPABILITIES = {
   "browseAlbums",
   "homeFeed",
   "charts",
+  "recommendations",
   "userPlaylists",
   "artist",
   "artistSongs",
   "artistAlbums"
+}
+
+-- 宿主图片加载网关规则 (白名单与回退域名)
+local MEDIA = {
+  {
+    host = "*.scdn.co",
+    fallbackHosts = { "i.scdn.co", "charts-images.scdn.co", "mosaic.scdn.co" }
+  },
+  {
+    host = "*.spotifycdn.com",
+    fallbackHosts = { "image-cdn-ak.spotifycdn.com", "image-cdn-fa.spotifycdn.com", "pickasso.spotifycdn.com" }
+  }
 }
 
 function plugin.call(operation, args)
@@ -24,6 +37,7 @@ function plugin.call(operation, args)
 
   if operation == "describe" then
     return {
+      media = MEDIA,
       providers = {
         {
           id = "spotube",
@@ -151,8 +165,19 @@ function plugin.call(operation, args)
       editorialPlaylists = feed.editorialPlaylists or feed.charts or {},
       recommended = feed.recommended or feed.playlists or {},
       playlists = feed.playlists or {},
-      charts = feed.charts or {}
+      charts = feed.charts or {},
+      quick = feed.quick or {},
+      daily = feed.daily or {}
     }
+  elseif operation == "recommendations" then
+    local feed = spotify.get_home_feed()
+    local limit = tonumber(type(args) == "table" and args.limit) or 30
+    local res = {}
+    local source = feed.recommended or feed.playlists or {}
+    for i = 1, math.min(#source, limit) do
+      table.insert(res, source[i])
+    end
+    return res
   elseif operation == "charts" then
     local feed = spotify.get_home_feed()
     return feed.charts or {}

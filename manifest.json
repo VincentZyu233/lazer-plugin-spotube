@@ -19,7 +19,8 @@
     "artistAlbums",
     "browseAlbums",
     "homeFeed",
-    "charts"
+    "charts",
+    "recommendations"
   ],
   "auth": [
     "qr",
