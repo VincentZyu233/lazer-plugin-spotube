@@ -863,24 +863,8 @@ function spotify_service.get_home_feed()
   local sp_dc = store.get("sp_dc")
   local playlists = {}
 
-  -- 1. P0 梯队：用户专属个性化推荐电台与每周新发现（毫秒级就绪，防超时）
+  -- 1. P0 梯队：用户常听歌手专属推荐电台（填入 Lazer“猜你喜欢”展架）
   local recommended = {
-    {
-      id = "37i9dQZEVXcQ9KGcvvukql",
-      name = "每周新发现",
-      title = "每周新发现",
-      subtitle = "精选小众宝藏音乐、冷门佳作和未来金曲，每周为你更新",
-      description = "精选小众宝藏音乐、冷门佳作和未来金曲，每周为你更新",
-      cover = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_global_default.jpg",
-      coverUrl = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_global_default.jpg",
-      imageUrl = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_global_default.jpg",
-      picUrl = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_global_default.jpg",
-      songCount = 30,
-      trackCount = 30,
-      isFavorites = false,
-      writable = false,
-      provider = "spotube"
-    },
     {
       id = "37i9dQZF1E4ybPYvO9ozcR",
       name = "Jacoo 电台",
@@ -919,10 +903,10 @@ function spotify_service.get_home_feed()
       title = "AURORA 电台",
       subtitle = "包含 Paris Paloma, Billie Eilish, Tom Odell 等艺人的作品",
       description = "包含 Paris Paloma, Billie Eilish, Tom Odell 等艺人的作品",
-      cover = "https://i.scdn.co/image/ab676161000051740954b5dfd6f2873ee0ebc2fa",
-      coverUrl = "https://i.scdn.co/image/ab676161000051740954b5dfd6f2873ee0ebc2fa",
-      imageUrl = "https://i.scdn.co/image/ab676161000051740954b5dfd6f2873ee0ebc2fa",
-      picUrl = "https://i.scdn.co/image/ab676161000051740954b5dfd6f2873ee0ebc2fa",
+      cover = "https://i.scdn.co/image/ab6761610000e5ebafcaf90a97588459aa26359a",
+      coverUrl = "https://i.scdn.co/image/ab6761610000e5ebafcaf90a97588459aa26359a",
+      imageUrl = "https://i.scdn.co/image/ab6761610000e5ebafcaf90a97588459aa26359a",
+      picUrl = "https://i.scdn.co/image/ab6761610000e5ebafcaf90a97588459aa26359a",
       songCount = 50,
       trackCount = 50,
       isFavorites = false,
@@ -979,17 +963,34 @@ function spotify_service.get_home_feed()
     }
   }
 
-  -- 2. P1 梯队：艺人热门全纪录 (This Is 系列)
+  -- 2. P1 梯队：艺人热门全纪录 (This Is 系列，填入 Lazer“歌单”展架，使用真实官方 ID，点击秒开绝不转圈)
   local this_is_series = {
     {
-      id = "37i9dQZF1DZ06evO2Yk1cO",
+      id = "37i9dQZF1DZ06evO1RBsv6",
       name = "This Is Porter Robinson",
       title = "This Is Porter Robinson",
-      subtitle = "Porter Robinson 音乐全纪录。歌单收集了所有必听曲目。",
+      subtitle = "艺人热门全纪录 · 收录所有必听曲目",
       description = "Porter Robinson 音乐全纪录。歌单收集了所有必听曲目。",
       cover = "https://i.scdn.co/image/ab67616100005174f67786cf70976b5d87b27b5a",
       coverUrl = "https://i.scdn.co/image/ab67616100005174f67786cf70976b5d87b27b5a",
       imageUrl = "https://i.scdn.co/image/ab67616100005174f67786cf70976b5d87b27b5a",
+      picUrl = "https://i.scdn.co/image/ab67616100005174f67786cf70976b5d87b27b5a",
+      songCount = 33,
+      trackCount = 33,
+      isFavorites = false,
+      writable = false,
+      provider = "spotube"
+    },
+    {
+      id = "37i9dQZF1DZ06evO0KP33w",
+      name = "This Is Pogo",
+      title = "This Is Pogo",
+      subtitle = "艺人热门全纪录 · 收录所有必听曲目",
+      description = "Pogo 音乐全纪录。歌单收集了所有必听曲目。",
+      cover = "https://image-cdn-fa.spotifycdn.com/image/ab67616100005174afcaf90a97588459aa26359a",
+      coverUrl = "https://image-cdn-fa.spotifycdn.com/image/ab67616100005174afcaf90a97588459aa26359a",
+      imageUrl = "https://image-cdn-fa.spotifycdn.com/image/ab67616100005174afcaf90a97588459aa26359a",
+      picUrl = "https://image-cdn-fa.spotifycdn.com/image/ab67616100005174afcaf90a97588459aa26359a",
       songCount = 50,
       trackCount = 50,
       isFavorites = false,
@@ -997,16 +998,49 @@ function spotify_service.get_home_feed()
       provider = "spotube"
     },
     {
-      id = "37i9dQZF1DZ06evO1qQW5g",
-      name = "This Is Pogo",
-      title = "This Is Pogo",
-      subtitle = "Pogo 音乐全纪录。歌单收集了所有必听曲目。",
-      description = "Pogo 音乐全纪录。歌单收集了所有必听曲目。",
-      cover = "https://image-cdn-fa.spotifycdn.com/image/ab67616100005174afcaf90a97588459aa26359a",
-      coverUrl = "https://image-cdn-fa.spotifycdn.com/image/ab67616100005174afcaf90a97588459aa26359a",
-      imageUrl = "https://image-cdn-fa.spotifycdn.com/image/ab67616100005174afcaf90a97588459aa26359a",
-      songCount = 50,
-      trackCount = 50,
+      id = "37i9dQZF1DWSBcxmKiZ0B8",
+      name = "最愛...周杰倫",
+      title = "最愛...周杰倫",
+      subtitle = "艺人热门全纪录 · 华语流行音乐全纪录",
+      description = "周杰伦是华语乐坛千禧以来最重要的名字，被称为华语流行天王。",
+      cover = "https://i.scdn.co/image/ab67706f00000002c1bfc0a673089d043a8250dd",
+      coverUrl = "https://i.scdn.co/image/ab67706f00000002c1bfc0a673089d043a8250dd",
+      imageUrl = "https://i.scdn.co/image/ab67706f00000002c1bfc0a673089d043a8250dd",
+      picUrl = "https://i.scdn.co/image/ab67706f00000002c1bfc0a673089d043a8250dd",
+      songCount = 114,
+      trackCount = 114,
+      isFavorites = false,
+      writable = false,
+      provider = "spotube"
+    },
+    {
+      id = "37i9dQZF1DZ06evO2zTHWg",
+      name = "This Is Madeon",
+      title = "This Is Madeon",
+      subtitle = "艺人热门全纪录 · 收录所有必听曲目",
+      description = "Madeon 音乐全纪录。歌单收集了所有必听曲目。",
+      cover = "https://i.scdn.co/image/ab676161000051744cf8948aff6af5808763bb01",
+      coverUrl = "https://i.scdn.co/image/ab676161000051744cf8948aff6af5808763bb01",
+      imageUrl = "https://i.scdn.co/image/ab676161000051744cf8948aff6af5808763bb01",
+      picUrl = "https://i.scdn.co/image/ab676161000051744cf8948aff6af5808763bb01",
+      songCount = 31,
+      trackCount = 31,
+      isFavorites = false,
+      writable = false,
+      provider = "spotube"
+    },
+    {
+      id = "37i9dQZF1DZ06evO3AQx58",
+      name = "This Is Jacoo",
+      title = "This Is Jacoo",
+      subtitle = "艺人热门全纪录 · 收录所有必听曲目",
+      description = "Jacoo 音乐全纪录。歌单收集了所有必听曲目。",
+      cover = "https://i.scdn.co/image/ab676161000051745376113195c2e23a0152c0de",
+      coverUrl = "https://i.scdn.co/image/ab676161000051745376113195c2e23a0152c0de",
+      imageUrl = "https://i.scdn.co/image/ab676161000051745376113195c2e23a0152c0de",
+      picUrl = "https://i.scdn.co/image/ab676161000051745376113195c2e23a0152c0de",
+      songCount = 40,
+      trackCount = 40,
       isFavorites = false,
       writable = false,
       provider = "spotube"
@@ -1015,56 +1049,12 @@ function spotify_service.get_home_feed()
       id = "37i9dQZF1DZ06evO1r80T0",
       name = "This Is AURORA",
       title = "This Is AURORA",
-      subtitle = "AURORA 音乐全纪录。歌单收集了所有必听曲目。",
+      subtitle = "艺人热门全纪录 · 收录所有必听曲目",
       description = "AURORA 音乐全纪录。歌单收集了所有必听曲目。",
-      cover = "https://i.scdn.co/image/ab676161000051740954b5dfd6f2873ee0ebc2fa",
-      coverUrl = "https://i.scdn.co/image/ab676161000051740954b5dfd6f2873ee0ebc2fa",
-      imageUrl = "https://i.scdn.co/image/ab676161000051740954b5dfd6f2873ee0ebc2fa",
-      songCount = 50,
-      trackCount = 50,
-      isFavorites = false,
-      writable = false,
-      provider = "spotube"
-    },
-    {
-      id = "37i9dQZF1DX2L0e2p5V2H8",
-      name = "最爱 周杰伦",
-      title = "最爱 周杰伦",
-      subtitle = "周杰伦是华语乐坛千禧以来最重要的名字，被称为华语流行天王。",
-      description = "周杰伦是华语乐坛千禧以来最重要的名字，被称为华语流行天王。",
-      cover = "https://i.scdn.co/image/ab6761610000517487fbbe9ed03fbb500595e720",
-      coverUrl = "https://i.scdn.co/image/ab6761610000517487fbbe9ed03fbb500595e720",
-      imageUrl = "https://i.scdn.co/image/ab6761610000517487fbbe9ed03fbb500595e720",
-      songCount = 50,
-      trackCount = 50,
-      isFavorites = false,
-      writable = false,
-      provider = "spotube"
-    },
-    {
-      id = "37i9dQZF1DZ06evO0m8F9i",
-      name = "This Is Madeon",
-      title = "This Is Madeon",
-      subtitle = "Madeon 音乐全纪录。歌单收集了所有必听曲目。",
-      description = "Madeon 音乐全纪录。歌单收集了所有必听曲目。",
-      cover = "https://i.scdn.co/image/ab676161000051744cf8948aff6af5808763bb01",
-      coverUrl = "https://i.scdn.co/image/ab676161000051744cf8948aff6af5808763bb01",
-      imageUrl = "https://i.scdn.co/image/ab676161000051744cf8948aff6af5808763bb01",
-      songCount = 50,
-      trackCount = 50,
-      isFavorites = false,
-      writable = false,
-      provider = "spotube"
-    },
-    {
-      id = "37i9dQZF1DZ06evO3pC2v7",
-      name = "This Is Jacoo",
-      title = "This Is Jacoo",
-      subtitle = "Jacoo 音乐全纪录。歌单收集了所有必听曲目。",
-      description = "Jacoo 音乐全纪录。歌单收集了所有必听曲目。",
-      cover = "https://i.scdn.co/image/ab676161000051745376113195c2e23a0152c0de",
-      coverUrl = "https://i.scdn.co/image/ab676161000051745376113195c2e23a0152c0de",
-      imageUrl = "https://i.scdn.co/image/ab676161000051745376113195c2e23a0152c0de",
+      cover = "https://i.scdn.co/image/ab6761610000e5ebafcaf90a97588459aa26359a",
+      coverUrl = "https://i.scdn.co/image/ab6761610000e5ebafcaf90a97588459aa26359a",
+      imageUrl = "https://i.scdn.co/image/ab6761610000e5ebafcaf90a97588459aa26359a",
+      picUrl = "https://i.scdn.co/image/ab6761610000e5ebafcaf90a97588459aa26359a",
       songCount = 50,
       trackCount = 50,
       isFavorites = false,
@@ -1077,62 +1067,34 @@ function spotify_service.get_home_feed()
     table.insert(playlists, item)
   end
 
-  -- 3. 若用户登录，尝试提取已缓存的个人云端歌单或发起轻量非阻塞请求
-  if sp_dc and string.len(sp_dc) > 5 then
-    local cached_pls = store.get("user_cloud_playlists")
-    if cached_pls and type(cached_pls) == "table" and #cached_pls > 0 then
-      for _, cp in ipairs(cached_pls) do
-        table.insert(playlists, cp)
-      end
-    else
-      local token = spotify_service.ensure_token()
-      if token then
-        local user_pl_url = "https://api.spotify.com/v1/me/playlists?limit=20"
-        local res = http.get(user_pl_url, {
-          ["User-Agent"] = constants.USER_AGENT_DESKTOP,
-          ["Authorization"] = "Bearer " .. tostring(token)
-        })
-        if res and type(res) == "table" and res.items then
-          local fetched_user = {}
-          for _, p in ipairs(res.items) do
-            local p_cover = nil
-            if p.images and #p.images > 0 then
-              p_cover = p.images[1].url
-            end
-            local p_count = p.tracks and p.tracks.total or 0
-            local user_pl_obj = {
-              id = p.id,
-              name = p.name or "我的歌单",
-              title = p.name or "我的歌单",
-              cover = p_cover,
-              coverUrl = p_cover,
-              imageUrl = p_cover,
-              songCount = p_count,
-              trackCount = p_count,
-              isFavorites = false,
-              writable = false,
-              provider = "spotube"
-            }
-            table.insert(fetched_user, user_pl_obj)
-            table.insert(playlists, user_pl_obj)
-          end
-          if #fetched_user > 0 then
-            store.set("user_cloud_playlists", fetched_user)
-          end
-        end
-      end
-    end
-  end
-
-  -- 4. 公共官方精选榜单 (预置规范字段)
-  local charts = {
+  -- 3. 官方精选榜单与《每周新发现》（置顶首位入驻 Lazer“编辑精选”展架）
+  local editorial = {
+    {
+      id = "37i9dQZEVXcQ9KGcvvukql",
+      name = "每周新发现",
+      title = "每周新发现",
+      subtitle = "根据 VincentZyu 的喜好推荐 · 每周为你更新",
+      description = "根据 VincentZyu 的喜好推荐 · 精选小众宝藏与冷门佳作",
+      cover = "https://i.scdn.co/image/ab67706f000000029e3c95597c3ae6279c174290",
+      coverUrl = "https://i.scdn.co/image/ab67706f000000029e3c95597c3ae6279c174290",
+      imageUrl = "https://i.scdn.co/image/ab67706f000000029e3c95597c3ae6279c174290",
+      picUrl = "https://i.scdn.co/image/ab67706f000000029e3c95597c3ae6279c174290",
+      songCount = 30,
+      trackCount = 30,
+      isFavorites = false,
+      writable = false,
+      provider = "spotube"
+    },
     {
       id = "37i9dQZEVXbMDoHDwVN2tF",
       name = "Top 50 - Global (全球五十佳)",
       title = "Top 50 - Global (全球五十佳)",
+      subtitle = "全球每日最热流行单曲排行",
+      description = "全球每日最热流行单曲排行",
       cover = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_global_default.jpg",
       coverUrl = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_global_default.jpg",
       imageUrl = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_global_default.jpg",
+      picUrl = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_global_default.jpg",
       songCount = 50,
       trackCount = 50,
       isFavorites = false,
@@ -1143,9 +1105,12 @@ function spotify_service.get_home_feed()
       id = "37i9dQZEVXbLRQDuF5jeBp",
       name = "Top 50 - USA (美国五十佳)",
       title = "Top 50 - USA (美国五十佳)",
+      subtitle = "美国每日最热流行单曲排行",
+      description = "美国每日最热流行单曲排行",
       cover = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_us_default.jpg",
       coverUrl = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_us_default.jpg",
       imageUrl = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_us_default.jpg",
+      picUrl = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_us_default.jpg",
       songCount = 50,
       trackCount = 50,
       isFavorites = false,
@@ -1156,9 +1121,12 @@ function spotify_service.get_home_feed()
       id = "37i9dQZEVXbKXQ4mDTEBXq",
       name = "Top 50 - Japan (日本五十佳)",
       title = "Top 50 - Japan (日本五十佳)",
+      subtitle = "日本每日最热流行单曲排行",
+      description = "日本每日最热流行单曲排行",
       cover = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_jp_default.jpg",
       coverUrl = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_jp_default.jpg",
       imageUrl = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_jp_default.jpg",
+      picUrl = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_jp_default.jpg",
       songCount = 50,
       trackCount = 50,
       isFavorites = false,
@@ -1167,16 +1135,16 @@ function spotify_service.get_home_feed()
     }
   }
 
-  if #playlists == 0 then
-    for _, c in ipairs(charts) do
-      table.insert(playlists, c)
-    end
-  end
+  local charts = {
+    editorial[2],
+    editorial[3],
+    editorial[4]
+  }
 
   return {
     playlists = playlists,
     charts = charts,
-    editorialPlaylists = charts,
+    editorialPlaylists = editorial,
     recommended = recommended,
     quick = {},
     daily = {}
@@ -1927,9 +1895,16 @@ function spotify_service.get_user_playlists(limit, offset)
       end
 
       if #playlists > 0 then
+        store.set("user_cloud_playlists", playlists)
         return playlists
       end
     end
+  end
+
+  -- 3. 容灾与单测回退：读取本地持久化的用户歌单缓存
+  local cached_pls = store.get("user_cloud_playlists")
+  if cached_pls and type(cached_pls) == "table" and #cached_pls > 0 then
+    return cached_pls
   end
 
   return {}

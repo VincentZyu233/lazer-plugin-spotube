@@ -93,21 +93,7 @@ function plugin.call(operation, args)
     if sp_dc and string.len(tostring(sp_dc)) > 5 then
       user_pls = spotify.get_user_playlists(limit, offset) or {}
     end
-    -- 如果是首屏请求 (offset == 0)，将官方精选公共榜单 (Top 50 Global, USA, Japan) 追加在自建歌单之后
-    if offset == 0 then
-      local feed = spotify.get_home_feed()
-      local charts = feed.playlists or {}
-      local seen = {}
-      for _, p in ipairs(user_pls) do
-        if p.id then seen[p.id] = true end
-      end
-      for _, c in ipairs(charts) do
-        if c.id and not seen[c.id] then
-          table.insert(user_pls, c)
-          seen[c.id] = true
-        end
-      end
-    end
+    -- 严格保持纯净：左侧资料库仅显示用户云端自建与收藏歌单，绝不追加主页推荐歌单
     return user_pls
   elseif operation == "artist" then
     local a_id = type(args) == "table" and (args.id or args.artistId or args.artist_id or args.name) or tostring(args or "")

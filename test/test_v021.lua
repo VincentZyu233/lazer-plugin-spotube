@@ -50,16 +50,11 @@ print(string.format("  -> homeFeed 实际执行耗时: %.2f ms", elapsed_ms))
 assert(elapsed_ms < 50, "homeFeed 执行耗时必须小于 50ms")
 print("  ✓ [Test 3 通过] 极速秒开防超时校验通过")
 
-print(">>> [Test 4] 验证 recommended 个性化推荐展架 (包含每周新发现 + 6 大常听歌手专属电台)")
+print(">>> [Test 4] 验证 recommended 专属推荐电台展架 (6 大常听歌手专属电台)")
 assert(feed and feed.recommended, "feed 必须包含 recommended 推荐列表")
-assert(#feed.recommended >= 7, "推荐列表必须包含每周新发现及 6 个个性化电台")
-
--- 校验首位为每周新发现
-assert_eq(feed.recommended[1].id, "37i9dQZEVXcQ9KGcvvukql", "首位推荐必须为每周新发现")
-assert_eq(feed.recommended[1].name, "每周新发现", "每周新发现名称匹配")
+assert(#feed.recommended >= 6, "推荐列表必须包含 6 个个性化推荐电台")
 
 local expected_radios = {
-  ["37i9dQZEVXcQ9KGcvvukql"] = "每周新发现",
   ["37i9dQZF1E4ybPYvO9ozcR"] = "Jacoo 电台",
   ["37i9dQZF1E4ucvTu1XxSDO"] = "Porter Robinson 电台",
   ["37i9dQZF1E4vTzJp9Z1p2U"] = "AURORA 电台",
@@ -76,33 +71,62 @@ for _, item in ipairs(feed.recommended) do
     assert(item.coverUrl and string.len(item.coverUrl) > 10, "封面 coverUrl 字段必须存在")
     assert(string.find(item.coverUrl, "https://", 1, true), "封面必须为 https 绝对路径")
     assert(item.songCount and item.songCount > 0, "歌曲总数必须大于 0")
-    print(string.format("  ✓ 校验推荐项: %-22s [ID: %s] [封面: %s...]", item.name, item.id, string.sub(item.coverUrl, 1, 35)))
+    print(string.format("  ✓ 校验推荐电台项: %-22s [ID: %s] [封面: %s...]", item.name, item.id, string.sub(item.coverUrl, 1, 35)))
   end
 end
-print("  ✓ [Test 4 通过] 所有个性化电台及高清封面均符合 Lazer 契约")
+print("  ✓ [Test 4 通过] 所有个性化电台及高清拼贴封面均符合 Lazer 契约")
 
-print(">>> [Test 5] 验证 playlists 展架包含 This Is 艺人热门全纪录系列歌单")
+print(">>> [Test 5] 验证 playlists 展架包含 This Is 艺人热门全纪录系列歌单 (真实官方有效 ID)")
 assert(feed.playlists and #feed.playlists >= 6, "playlists 展架必须包含 This Is 精选歌单")
+local expected_this_is_ids = {
+  ["37i9dQZF1DZ06evO1RBsv6"] = "This Is Porter Robinson",
+  ["37i9dQZF1DZ06evO0KP33w"] = "This Is Pogo",
+  ["37i9dQZF1DZ06evO1r80T0"] = "This Is AURORA",
+  ["37i9dQZF1DWSBcxmKiZ0B8"] = "最愛...周杰倫",
+  ["37i9dQZF1DZ06evO2zTHWg"] = "This Is Madeon",
+  ["37i9dQZF1DZ06evO3AQx58"] = "This Is Jacoo"
+}
 local this_is_names = {}
 for _, pl in ipairs(feed.playlists) do
-  if string.find(pl.name, "This Is", 1, true) or string.find(pl.name, "最爱", 1, true) then
+  if expected_this_is_ids[pl.id] then
     table.insert(this_is_names, pl.name)
     assert(pl.coverUrl and string.len(pl.coverUrl) > 10, "This Is 歌单必须具备封面")
+    assert(pl.songCount and pl.songCount > 0, "This Is 歌单曲目数必须正常")
   end
 end
-assert(#this_is_names >= 6, "必须至少包含 6 张 This Is 艺人精选歌单")
-print(string.format("  ✓ 包含 This Is 经典精选歌单: %s", table.concat(this_is_names, ", ")))
-print("  ✓ [Test 5 通过] This Is 艺人热门全纪录展架校验通过")
+assert(#this_is_names >= 6, "必须包含全部 6 张真实 ID 的 This Is 艺人精选歌单")
+print(string.format("  ✓ 包含真实有效 This Is 歌单: %s", table.concat(this_is_names, ", ")))
+print("  ✓ [Test 5 通过] This Is 艺人热门全纪录展架与真实官方 ID 校验通过")
 
 print(">>> [Test 6] 验证 recommendations 操作独立分流响应")
 local reco = plugin.call("recommendations", { limit = 5 })
 assert(reco and #reco == 5, "recommendations 必须支持分页返回")
 print("  ✓ [Test 6 通过] recommendations 独立调用支持")
 
-print(">>> [Test 7] 验证 editorialPlaylists 与 charts 展架完整性")
-assert(feed.editorialPlaylists and #feed.editorialPlaylists >= 3, "编辑精选榜单必须包含全球、美国、日本 Top 50")
+print(">>> [Test 7] 验证 editorialPlaylists《每周新发现》置顶与三大 Top 50 榜单")
+assert(feed.editorialPlaylists and #feed.editorialPlaylists >= 4, "editorialPlaylists 必须包含每周新发现及三大 Top 50")
+assert_eq(feed.editorialPlaylists[1].id, "37i9dQZEVXcQ9KGcvvukql", "编辑精选首位必须为每周新发现")
+assert_eq(feed.editorialPlaylists[1].name, "每周新发现", "每周新发现名称匹配")
+assert(string.find(feed.editorialPlaylists[1].subtitle, "喜好推荐", 1, true), "副标题必须包含喜好推荐说明")
+assert(string.find(feed.editorialPlaylists[1].coverUrl, "ab67706f000000029e3c95597c3ae6279c174290", 1, true), "必须使用官方彩色波点封面，避免 Top 50 错配")
 assert(feed.charts and #feed.charts >= 3, "charts 展架数据必须完整")
-print("  ✓ [Test 7 通过] 编辑精选与排行榜展架结构完备")
+print("  ✓ [Test 7 通过] 编辑精选与排行榜展架结构完备，《每周新发现》置顶与封面校验通过")
+
+print(">>> [Test 8] 验证 operation == 'playlists' 纯净性（彻底解绑左侧资料库，不污染用户自建歌单）")
+-- 模拟用户自建歌单存在于本地存储或获取自云端
+mock_storage["sp_dc"] = "AQB_mock_sp_dc_cookie_for_test"
+mock_storage["user_cloud_playlists"] = {
+  { id = "test_user_pl_1", name = "test", title = "test", isFavorites = false }
+}
+local user_library = plugin.call("playlists", { offset = 0, limit = 20 })
+assert(user_library and #user_library > 0, "用户资料库应返回歌单列表")
+for _, pl in ipairs(user_library) do
+  assert(not string.find(pl.name, "This Is", 1, true), "左侧资料库绝对不能包含 This Is 推荐歌单，防止污染资产")
+  assert(not string.find(pl.name, "最愛...周杰倫", 1, true), "左侧资料库绝对不能包含周杰伦精选歌单")
+  assert(not string.find(pl.name, "Top 50", 1, true), "左侧资料库默认不强制追加 Top 50")
+end
+print(string.format("  ✓ 左侧资料库仅包含用户歌单 (如: %s)，完全隔离推荐歌单", user_library[1].name))
+print("  ✓ [Test 8 通过] 左侧资料库隔离机制校验通过")
 
 print("\n==================================================")
 print("      ALL TESTS PASSED! v0.2.1 契约验证 100% 成功     ")
