@@ -43,8 +43,10 @@ function matcher.normalize(str)
       if in_paren > 0 then in_paren = in_paren - 1 end
     elseif in_paren == 0 then
       -- 保留字母、数字与非 ASCII 字符 (如中日文字符 b > 127)
+      -- 宿主 lua_dardo_plus 的 string.byte 可能返回 UTF-16 code unit (>255)，
+      -- 不能用 string.char(b)，否则会抛 "value out of range"；统一用原字符切片。
       if (b >= 48 and b <= 57) or (b >= 97 and b <= 122) or b > 127 then
-        table.insert(out, string.char(b))
+        table.insert(out, string.sub(s, i, i))
       else
         table.insert(out, " ")
       end

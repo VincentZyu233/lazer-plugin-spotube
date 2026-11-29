@@ -290,6 +290,15 @@ assert(matcher.score(multi_track, multi_cand) >= 0.7, "多歌手曲目取主歌�
 assert(matcher.artist_matches("HOYO-MiX, AURORA", "HOYO-MiX", "ナド・クライ"), "本地化标题兜底应识别主歌手")
 print("  ✓ [Test 2 通过] 歌手硬熔断与多歌手主歌手匹配通过")
 
+print(">>> [Test 2b] 模拟宿主 string.byte 返回 Unicode code unit (非 0-255)")
+local orig_byte = string.byte
+string.byte = function(_, _) return 12490 end
+local ok_norm, norm_out = pcall(matcher.normalize, "ナド・クライ")
+string.byte = orig_byte
+assert(ok_norm, "matcher.normalize 在 Unicode code unit 下不得抛错: " .. tostring(norm_out))
+assert(type(norm_out) == "string" and #norm_out > 0, "normalize 应返回非空字符串")
+print("  ✓ [Test 2b 通过] Unicode code unit 兼容校验通过")
+
 print(">>> [Test 3] 验证 YouTube Music 已知路径解析 (AURORA - Runaway)")
 local stream = require("spotube.services.stream")
 mock_storage["yt_visitor_data"] = nil
@@ -359,5 +368,5 @@ assert(has_translated, "调试埋点应包含 translated_title_fallback")
 print("  ✓ [Test 5 通过] 本地化标题兜底与慢搜索跳过校验通过")
 
 print("==================================================")
-print("     🎉 v0.2.4 全部测试用例 (5/5) 100% 成功通过!     ")
+print("     🎉 v0.2.4 全部测试用例 (7/7) 100% 成功通过!     ")
 print("==================================================")

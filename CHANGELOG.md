@@ -16,6 +16,7 @@
 - 匹配器新增**歌手硬熔断**：上传者与标题都不包含目标主歌手时直接 0 分，杜绝 Astrale 等同名他歌被误播。
 - 修复多歌手曲目（如 `Porter Robinson, Madeon`）按主歌手进行匹配与熔断。
 - **本地化标题兜底**：Spotify 中文标题与 YouTube 日/英译名不一致时（如《挪德卡莱》/`ナド・クライ`），若 YTM 首条候选歌手匹配且时长误差 ≤8s，则直接采纳，避免误判无源或触发慢速 Web 搜索。
+- **宿主 Unicode code unit 兼容**：`lua_dardo_plus` 的 `string.byte` 可能返回 UTF-16 code unit（>255），`matcher.normalize` 改用 `string.sub` 保留原字符，避免 `string.char` 越界；修复中日文标题在匹配阶段崩溃。
 - **加强部分曲目的 YouTube 音频匹配**：以 Porter Robinson《Russian Roulette》为例，普通搜索容易被同名他歌（Astrale，6:34）或无关视频占据；加入 `official audio` 兜底、歌手硬熔断与时长熔断后，可稳定命中作者官方 Lyric Video（`qVtbUKuYcY8`），并正常展示 LRCLib 逐行同步歌词：
 
 ![LRCLib 同步歌词 · Porter Robinson - Russian Roulette](docs/images/preview/lyrics.lrclib.porter-robinson.russian-roulette.png)
