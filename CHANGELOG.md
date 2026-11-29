@@ -41,6 +41,19 @@
 
 > 音乐库：我的音乐（自建歌单）与 This Is 推荐歌单，封面与曲目数量完整
 
+### 🧭 主页 Feed 字段 ↔ Spotify API
+
+| Feed 字段 | 对应展架 | Spotify 数据来源 / API | 说明 |
+| --- | --- | --- | --- |
+| `recommended` | 猜你喜欢 / 推荐电台 | Pathfinder GraphQL `searchDesktop`（`searchV2.tracksV2`）按种子歌手搜索真实曲目；卡片使用真实艺人头像 | 6 大电台；30 分钟内存缓存；失败回退内置池 |
+| `editorialPlaylists` | 编辑精选 | 官方 Playlist ID + Pathfinder GraphQL `fetchPlaylist`（`playlistV2`）；失败降级 `open.spotify.com/embed/playlist/<id>` | 每周新发现、Top 50 Global / USA / Japan；每周新发现可自动生成 30 首 |
+| `charts` | 排行榜 | 官方 Top 50 Playlist ID + `fetchPlaylist` / Embed 兜底；封面来自 `charts-images.scdn.co` | Global / USA / Japan 三大榜单 |
+| `playlists` | This Is 系列 | 官方 This Is Playlist ID + `fetchPlaylist` / Embed 兜底；封面来自 Pickasso `thisisv3` | Porter Robinson / Pogo / 周杰伦 / Madeon / Jacoo / AURORA |
+| `quick` | 快捷入口 | 预留字段，当前为空 | 不发起 Spotify API |
+| `daily` | 每日推荐 | 预留字段，当前为空 | 不发起 Spotify API |
+
+> Pathfinder GraphQL 端点：`https://api-partner.spotify.com/pathfinder/v2/query`；Embed 兜底：`https://open.spotify.com/embed/playlist/<id>`。主页展架返回真实 Spotify ID、艺人/歌单封面与元数据；点击后按需拉取真实曲目，避免首屏阻塞。
+
 ### ⏱️ 超时保护与可观测性
 - `stream` 全流程加入 25 秒软预算：超过后主动放弃后续网络请求并返回可捕获错误，避免击穿宿主预算被杀进程。
 - `stream` 外层新增 `pcall` 崩溃捕获：异常写入 `debug_stream_crash`，返回可捕获错误，不再直接表现为“无响应”。
