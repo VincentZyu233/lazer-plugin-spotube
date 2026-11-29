@@ -1,7 +1,7 @@
 # 🎵 Lazer Spotube Music Plugin (Spotify 曲库插件)
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg?style=flat-square)](LICENSE)
-[![Version: 0.2.0](https://img.shields.io/badge/Version-0.2.0-brightgreen.svg?style=flat-square)](manifest.json)
+[![Version: 0.2.4](https://img.shields.io/badge/Version-0.2.4-brightgreen.svg?style=flat-square)](manifest.json)
 [![Lazer: 2.0.210+](https://img.shields.io/badge/Lazer-2.0.210+-orange.svg?style=flat-square)](https://github.com/chuxuehaocai/Lazer)
 
 专为 [**Lazer**](https://github.com/chuxuehaocai/Lazer) 现代跨平台音乐播放器打造的 **Spotube (Spotify) 官方/第三方 Lua Gateway 扩展插件**。
@@ -45,26 +45,30 @@
 ## 📸 界面预览 (Preview)
 
 ### 📻 1. 主页发现与官方榜单 (Home Feed & Charts)
-深度整合 Spotify 官方全球热门榜单（Global, USA, Japan Top 50）与猜你喜欢、编辑精选展架，卡片流光溢彩，常驻主页中心。
+深度整合 Spotify 官方全球热门榜单（Global, USA, Japan Top 50）与猜你喜欢、编辑精选展架，以及 6 大动态电台，卡片流光溢彩，常驻主页中心。
 ![主页发现与官方榜单](docs/images/preview/homepage.png)
 
-### ❤️ 2. 红心收藏与我喜欢的音乐 (Favorites / Liked Songs)
+### 📚 2. 音乐库与推荐歌单 (Library & Recommended Playlists)
+音乐库整合自建歌单与 This Is 艺人精选，支持长按拖动排序；封面、曲目数量与左侧资料库联动展示。
+![音乐库与推荐歌单](docs/images/preview/library.png)
+
+### ❤️ 3. 红心收藏与我喜欢的音乐 (Favorites / Liked Songs)
 基于 Spotify Pathfinder GraphQL 内部协议，完美无感双向同步个人 Spotify 账号云端“我喜欢”红心曲库，自动渲染高清封面、艺人信息与时长。
 ![红心收藏与我喜欢的音乐](docs/images/preview/like.png)
 
-### 🔍 3. 单曲全域搜索 (Song Search)
+### 🔍 4. 单曲全域搜索 (Song Search)
 多维度检索官方单曲与高精准匹配，毫秒级呈现音轨元数据与高清封面。
 ![单曲搜索](docs/images/preview/search.song.iyowa.png)
 
-### 💿 4. 专辑搜索与全盘试听 (Album Search)
+### 💿 5. 专辑搜索与全盘试听 (Album Search)
 支持独立专辑 Tab 检索，呈现完整的唱片发行信息与官方音轨列表，支持一键载入全盘试听。
 ![专辑搜索](docs/images/preview/search.album.minecraft.png)
 
-### 📑 5. 歌单搜索与直接秒开 (Playlist Search)
+### 📑 6. 歌单搜索与直接秒开 (Playlist Search)
 检索丰富的公共精选歌单与分类特辑，支持直接在搜索框粘贴公开 Spotify 歌单链接（`open.spotify.com/playlist/...`）秒开整张歌单。
 ![歌单搜索](docs/images/preview/search.songlist.jaychou.png)
 
-### 🎤 6. 纯净毫秒级流光同步歌词 (Timed Lyrics)
+### 🎤 7. 纯净毫秒级流光同步歌词 (Timed Lyrics)
 深度对接 LRCLIB 免鉴权同步歌词源，毫秒级逐行滚动，完美呈现 Lazer 流光高亮背景。
 ![同步歌词](docs/images/preview/lyrics.lrclib.iyowa.peachykey.png)
 

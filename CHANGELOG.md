@@ -16,17 +16,30 @@
 - 匹配器新增**歌手硬熔断**：上传者与标题都不包含目标主歌手时直接 0 分，杜绝 Astrale 等同名他歌被误播。
 - 修复多歌手曲目（如 `Porter Robinson, Madeon`）按主歌手进行匹配与熔断。
 - **本地化标题兜底**：Spotify 中文标题与 YouTube 日/英译名不一致时（如《挪德卡莱》/`ナド・クライ`），若 YTM 首条候选歌手匹配且时长误差 ≤8s，则直接采纳，避免误判无源或触发慢速 Web 搜索。
+- **宿主 Unicode code unit 兼容**：`lua_dardo_plus` 的 `string.byte` 可能返回 UTF-16 code unit（>255），`matcher.normalize` 改用 `string.sub` 保留原字符，避免 `string.char` 越界；修复中日文标题在匹配阶段崩溃。
 - **《挪德卡莱》验证**：修复本地化标题与宿主 Unicode code unit 兼容后，可正常加载 YouTube 官方音轨（`UGyfT2hGUD8`），并按预期显示“无歌词”：
 
 ![无歌词 · HOYO-MiX / AURORA - 挪德卡莱](docs/images/preview/lyrics.lrclib.aurora.genshin.nod-krai.png)
 
 > HOYO-MiX / AURORA - 挪德卡莱：官方音轨正常加载，LRCLib 无歌词 → 界面按预期显示“这首歌暂未提供歌词”
-- **宿主 Unicode code unit 兼容**：`lua_dardo_plus` 的 `string.byte` 可能返回 UTF-16 code unit（>255），`matcher.normalize` 改用 `string.sub` 保留原字符，避免 `string.char` 越界；修复中日文标题在匹配阶段崩溃。
+
 - **加强部分曲目的 YouTube 音频匹配**：以 Porter Robinson《Russian Roulette》为例，普通搜索容易被同名他歌（Astrale，6:34）或无关视频占据；加入 `official audio` 兜底、歌手硬熔断与时长熔断后，可稳定命中作者官方 Lyric Video（`qVtbUKuYcY8`），并正常展示 LRCLib 逐行同步歌词：
 
 ![LRCLib 同步歌词 · Porter Robinson - Russian Roulette](docs/images/preview/lyrics.lrclib.porter-robinson.russian-roulette.png)
 
 > Porter Robinson - Russian Roulette：官方 Lyric Video 音轨 + LRCLib 同步歌词
+
+### 🖼️ 首页、音乐库与推荐歌单
+- 首页“编辑精选 / 排行榜 / 猜你喜欢”与音乐库“我的音乐 / 推荐歌单”均正确显示封面；6 大动态电台使用真实 Spotify 封面，AURORA 电台改用官方头像，Pogo 保留其兔子头像。
+- 音乐库支持自建歌单与 This Is 艺人精选并列展示，封面与曲目数量完整。
+
+![首页推荐与 6 大动态电台](docs/images/preview/homepage.png)
+
+> 首页：编辑精选、排行榜与“猜你喜欢”中的 6 大动态电台封面正常显示
+
+![音乐库 · 我的音乐与推荐歌单](docs/images/preview/library.png)
+
+> 音乐库：我的音乐（自建歌单）与 This Is 推荐歌单，封面与曲目数量完整
 
 ### ⏱️ 超时保护与可观测性
 - `stream` 全流程加入 25 秒软预算：超过后主动放弃后续网络请求并返回可捕获错误，避免击穿宿主预算被杀进程。
@@ -43,7 +56,6 @@
 
 ### 📦 其他
 - 版本号升级至 `0.2.4`；新增 `test/test_v024.lua`，覆盖解析重写、官方兜底、歌手熔断与调试埋点。
-- 修正 AURORA 电台封面误用 Pogo 艺人头像的问题（两者曾共用同一图片哈希），改为 AURORA 官方头像。
 - `stream` 新增单曲级 `debug_stream:<trackId>` 埋点与失败日志，便于定位个别曲目的解析异常。
 
 ---
