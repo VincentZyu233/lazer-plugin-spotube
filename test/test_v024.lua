@@ -246,6 +246,28 @@ f:close()
 assert(string.find(content, '"version": "0.2.4"', 1, true), "manifest 版本号应为 0.2.4")
 print("  ✓ [Test 1 通过] manifest 0.2.4 校验通过")
 
+print(">>> [Test 1b] 静态守卫：禁止使用宿主有缺陷的 string.gmatch")
+local source_files = {
+  "main.lua",
+  "spotube/core/cache.lua",
+  "spotube/core/constants.lua",
+  "spotube/core/crypto.lua",
+  "spotube/core/http.lua",
+  "spotube/core/store.lua",
+  "spotube/matcher/matcher.lua",
+  "spotube/services/auth.lua",
+  "spotube/services/lyrics.lua",
+  "spotube/services/spotify.lua",
+  "spotube/services/stream.lua"
+}
+for _, path in ipairs(source_files) do
+  local sf = assert(io.open(path, "r"), "缺少源文件: " .. path)
+  local src = sf:read("*a")
+  sf:close()
+  assert(not string.find(src, "string.gmatch", 1, true), "禁止使用 string.gmatch (宿主 lua_dardo_plus 实现有缺陷): " .. path)
+end
+print("  ✓ [Test 1b 通过] 全部源文件均未使用 string.gmatch")
+
 print(">>> [Test 2] 验证歌手硬熔断 (Astrale 同名歌必须 0 分)")
 local matcher = require("spotube.matcher.matcher")
 local rr_track = { title = "Russian Roulette", artist = "Porter Robinson", durationMs = 388000 }
