@@ -301,6 +301,17 @@ function plugin.call(operation, args)
     local res = res_or_err
 
     if not res or not res.raw_lrc or string.len(res.raw_lrc) == 0 then
+      if res and res.pureMusic == true then
+        log_step("5_pure_music_detected", {})
+        return {
+          {
+            synced = false,
+            lines = {},
+            lrc = "",
+            pureMusic = true
+          }
+        }
+      end
       log_step("5_lrclib_no_lyrics", { has_res = (res ~= nil) })
       return {}
     end

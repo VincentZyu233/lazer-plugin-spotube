@@ -5,6 +5,19 @@ local store = require("spotube.core.store")
 
 local spotify_service = {}
 
+-- 电台动态曲目池内存缓存 (30 分钟)，避免重复网络拉取，二次打开毫秒级秒开
+local radio_pool_cache = {}
+
+-- 六大推荐电台 → 种子歌手 (用于运行时动态拉取真实曲目)
+local RADIO_SEEDS = {
+  AURORA = { name = "AURORA", aliases = {} },
+  JACOO = { name = "Jacoo", aliases = {} },
+  PORTER = { name = "Porter Robinson", aliases = {} },
+  POGO = { name = "Pogo", aliases = {} },
+  JAY = { name = "周杰伦", aliases = { "Jay Chou" } },
+  MADEON = { name = "Madeon", aliases = {} },
+}
+
 -- 默认 TOTP 秘密与协议版本 (与 SpotAPI 及 Web Player 保持一致)
 local DEFAULT_TOTP_SECRET = ",7/*F(\"rLJ2oxaKL^f+E1xvP@N"
 local DEFAULT_TOTP_VER = "61"
@@ -643,6 +656,456 @@ function spotify_service.generate_discover_weekly_songs()
   return list
 end
 
+-- 校验 22 位 Base62 Spotify ID (纯字节扫描，规避宿主正则模式缺陷)
+local function is_spotify_track_id(id)
+  if type(id) ~= "string" or string.len(id) ~= 22 then return false end
+  for i = 1, 22 do
+    local b = string.byte(id, i)
+    local ok = (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122)
+    if not ok then return false end
+  end
+  return true
+end
+
+-- 判断搜索结果的歌手是否属于目标种子艺人 (含别名)
+local function radio_artist_matches(song_artist, seed_name, aliases)
+  if not song_artist or song_artist == "" then return false end
+  local a = string.lower(tostring(song_artist))
+  if seed_name and string.find(a, string.lower(seed_name), 1, true) then return true end
+  if aliases then
+    for _, n in ipairs(aliases) do
+      if n and n ~= "" and string.find(a, string.lower(n), 1, true) then return true end
+    end
+  end
+  return false
+end
+
+-- 通过 Pathfinder GQL 搜索 + 艺人 Top 代表作，运行时构建真实曲目池
+local function build_dynamic_radio_songs(seed)
+  if not seed or not seed.name then return nil end
+  local collected = {}
+  local seen = {}
+
+  local function add(song)
+    if not song or not is_spotify_track_id(song.id) then return end
+    if seen[song.id] then return end
+    if not song.title or song.title == "" then return end
+    if not song.coverUrl or string.len(song.coverUrl) < 8 then return end
+    seen[song.id] = true
+    table.insert(collected, song)
+  end
+
+  local names = { seed.name }
+  if seed.aliases then
+    for _, n in ipairs(seed.aliases) do table.insert(names, n) end
+  end
+
+  for _, name in ipairs(names) do
+    if #collected >= 50 then break end
+    for page = 0, 1 do
+      local res = spotify_service.search(name, 50, page * 50)
+      if res and type(res.songs) == "table" then
+        for _, s in ipairs(res.songs) do
+          if radio_artist_matches(s.artist, seed.name, seed.aliases) then add(s) end
+          if #collected >= 50 then break end
+        end
+      end
+      if #collected >= 50 then break end
+    end
+  end
+
+  -- 搜索命中不足时，补充该艺人 Top 代表作 (Pathfinder queryArtistOverview)
+  if #collected < 25 then
+    local tops = spotify_service.get_artist_top_tracks(seed.name, 0)
+    if tops then
+      for _, s in ipairs(tops) do
+        if radio_artist_matches(s.artist, seed.name, seed.aliases) then add(s) end
+        if #collected >= 50 then break end
+      end
+    end
+  end
+
+  if #collected < 10 then return nil end
+  if #collected > 50 then
+    local trimmed = {}
+    for i = 1, 50 do trimmed[i] = collected[i] end
+    collected = trimmed
+  end
+  return collected
+end
+
+--- 为 6 大推荐电台动态生成高质量曲目池保底 (30~50首)，杜绝点开显示空白
+function spotify_service.generate_radio_songs(radio_id, radio_title)
+  local clean_id = spotify_service.clean_id(radio_id)
+  local title_lower = string.lower(radio_title or "")
+  local key = nil
+
+  if clean_id == "37i9dQZF1E4vTzJp9Z1p2U" or string.find(title_lower, "aurora", 1, true) then
+    key = "AURORA"
+  elseif clean_id == "37i9dQZF1E4ybPYvO9ozcR" or string.find(title_lower, "jacoo", 1, true) then
+    key = "JACOO"
+  elseif clean_id == "37i9dQZF1E4ucvTu1XxSDO" or string.find(title_lower, "porter", 1, true) then
+    key = "PORTER"
+  elseif clean_id == "37i9dQZF1E4urWFbKMJFVr" or string.find(title_lower, "pogo", 1, true) then
+    key = "POGO"
+  elseif clean_id == "37i9dQZF1E4nfFUoZvynfT" or string.find(radio_title or "", "周杰伦", 1, true) or string.find(title_lower, "jay", 1, true) then
+    key = "JAY"
+  elseif clean_id == "37i9dQZF1E4BhrwyDrXw8L" or string.find(title_lower, "madeon", 1, true) then
+    key = "MADEON"
+  end
+
+  if not key then return nil end
+  local radio_meta = {
+    ["AURORA"] = {
+      id = "37i9dQZF1E4vTzJp9Z1p2U",
+      title = "AURORA 电台",
+      cover = "https://i.scdn.co/image/ab6761610000e5ebafcaf90a97588459aa26359a",
+      tracks = {
+        { id = "radio_aurora_1", title = "Runaway", artist = "AURORA", album = "All My Demons Greeting Me As A Friend", duration = 248 },
+        { id = "radio_aurora_2", title = "Cure For Me", artist = "AURORA", album = "The Gods We Can Touch", duration = 201 },
+        { id = "radio_aurora_3", title = "Starvation", artist = "AURORA", album = "What Happened To The Heart?", duration = 208 },
+        { id = "radio_aurora_4", title = "Giving In To The Love", artist = "AURORA", album = "The Gods We Can Touch", duration = 181 },
+        { id = "radio_aurora_5", title = "Some Type of Skin", artist = "AURORA", album = "What Happened To The Heart?", duration = 191 },
+        { id = "radio_aurora_6", title = "A Temporary High", artist = "AURORA", album = "The Gods We Can Touch", duration = 209 },
+        { id = "radio_aurora_7", title = "The Seed", artist = "AURORA", album = "A Different Kind of Human", duration = 266 },
+        { id = "radio_aurora_8", title = "Queendom", artist = "AURORA", album = "Infections of a Different Kind", duration = 207 },
+        { id = "radio_aurora_9", title = "Churchyard", artist = "AURORA", album = "Infections of a Different Kind", duration = 226 },
+        { id = "radio_aurora_10", title = "Animal", artist = "AURORA", album = "A Different Kind of Human", duration = 215 },
+        { id = "radio_aurora_11", title = "Warrior", artist = "AURORA", album = "All My Demons Greeting Me As A Friend", duration = 223 },
+        { id = "radio_aurora_12", title = "All Is Soft Inside", artist = "AURORA", album = "Infections of a Different Kind", duration = 374 },
+        { id = "radio_aurora_13", title = "Under The Water", artist = "AURORA", album = "All My Demons Greeting Me As A Friend", duration = 204 },
+        { id = "radio_aurora_14", title = "Murder Song (5, 4, 3, 2, 1)", artist = "AURORA", album = "All My Demons Greeting Me As A Friend", duration = 200 },
+        { id = "radio_aurora_15", title = "Exist For Love", artist = "AURORA", album = "The Gods We Can Touch", duration = 252 },
+        { id = "radio_aurora_16", title = "Through The Eyes Of A Child", artist = "AURORA", album = "All My Demons Greeting Me As A Friend", duration = 274 },
+        { id = "radio_aurora_17", title = "The River", artist = "AURORA", album = "A Different Kind of Human", duration = 217 },
+        { id = "radio_aurora_18", title = "Apple Tree", artist = "AURORA", album = "A Different Kind of Human", duration = 188 },
+        { id = "radio_aurora_19", title = "Daydreamer", artist = "AURORA", album = "A Different Kind of Human", duration = 219 },
+        { id = "radio_aurora_20", title = "Exhale Inhale", artist = "AURORA", album = "The Gods We Can Touch", duration = 212 },
+        { id = "radio_aurora_21", title = "Heathens", artist = "AURORA", album = "The Gods We Can Touch", duration = 225 },
+        { id = "radio_aurora_22", title = "A Little Place Called the Moon", artist = "AURORA", album = "The Gods We Can Touch", duration = 250 },
+        { id = "radio_aurora_23", title = "Blood in the Wine", artist = "AURORA", album = "The Gods We Can Touch", duration = 210 },
+        { id = "radio_aurora_24", title = "Everything Matters", artist = "AURORA", album = "The Gods We Can Touch", duration = 213 },
+        { id = "radio_aurora_25", title = "You Keep Me Crawling", artist = "AURORA", album = "The Gods We Can Touch", duration = 179 },
+        { id = "radio_aurora_26", title = "A Dangerous Thing", artist = "AURORA", album = "The Gods We Can Touch", duration = 215 },
+        { id = "radio_aurora_27", title = "Artemis", artist = "AURORA", album = "The Gods We Can Touch", duration = 158 },
+        { id = "radio_aurora_28", title = "The Conflict of The Mind", artist = "AURORA", album = "What Happened To The Heart?", duration = 255 },
+        { id = "radio_aurora_29", title = "To Be Loved", artist = "AURORA", album = "What Happened To The Heart?", duration = 223 },
+        { id = "radio_aurora_30", title = "Invisible Wounds", artist = "AURORA", album = "What Happened To The Heart?", duration = 299 },
+        { id = "radio_aurora_31", title = "When The Dark Dresses Lightly", artist = "AURORA", album = "What Happened To The Heart?", duration = 214 },
+        { id = "radio_aurora_32", title = "Dreams", artist = "AURORA", album = "What Happened To The Heart?", duration = 270 },
+        { id = "radio_aurora_33", title = "The Blade", artist = "AURORA", album = "What Happened To The Heart?", duration = 278 },
+        { id = "radio_aurora_34", title = "My Name", artist = "AURORA", album = "What Happened To The Heart?", duration = 200 },
+        { id = "radio_aurora_35", title = "Echo of My Shadow", artist = "AURORA", album = "What Happened To The Heart?", duration = 245 },
+        { id = "radio_aurora_36", title = "labour", artist = "Paris Paloma", album = "labour", duration = 243 },
+        { id = "radio_aurora_37", title = "bad guy", artist = "Billie Eilish", album = "WHEN WE ALL FALL ASLEEP, WHERE DO WE GO?", duration = 194 },
+        { id = "radio_aurora_38", title = "What Was I Made For?", artist = "Billie Eilish", album = "What Was I Made For?", duration = 222 },
+        { id = "radio_aurora_39", title = "Another Love", artist = "Tom Odell", album = "Long Way Down", duration = 244 },
+        { id = "radio_aurora_40", title = "Dog Days Are Over", artist = "Florence + The Machine", album = "Lungs", duration = 252 },
+        { id = "radio_aurora_41", title = "Royals", artist = "Lorde", album = "Pure Heroine", duration = 190 },
+        { id = "radio_aurora_42", title = "Video Games", artist = "Lana Del Rey", album = "Born To Die", duration = 282 },
+        { id = "radio_aurora_43", title = "we fell in love in october", artist = "girl in red", album = "we fell in love in october", duration = 184 },
+        { id = "radio_aurora_44", title = "Running Up That Hill", artist = "Kate Bush", album = "Hounds Of Love", duration = 298 },
+        { id = "radio_aurora_45", title = "Dynasty", artist = "Rina Sawayama", album = "SAWAYAMA", duration = 188 },
+        { id = "radio_aurora_46", title = "Space Song", artist = "Beach House", album = "Depression Cherry", duration = 320 },
+        { id = "radio_aurora_47", title = "I Love You So", artist = "The Walters", album = "I Love You So", duration = 160 },
+        { id = "radio_aurora_48", title = "Yellow", artist = "Coldplay", album = "Parachutes", duration = 269 },
+        { id = "radio_aurora_49", title = "Chamber of Reflection", artist = "Mac DeMarco", album = "Salad Days", duration = 231 },
+        { id = "radio_aurora_50", title = "Apocalypse", artist = "Cigarettes After Sex", album = "Cigarettes After Sex", duration = 290 },
+      }
+    },
+    ["JACOO"] = {
+      id = "37i9dQZF1E4ybPYvO9ozcR",
+      title = "Jacoo 电台",
+      cover = "https://i.scdn.co/image/ab676161000051745376113195c2e23a0152c0de",
+      tracks = {
+        { id = "radio_jacoo_1", title = "Towards the Light", artist = "Jacoo", album = "Release Your Mind", duration = 237 },
+        { id = "radio_jacoo_2", title = "All we need is time...", artist = "Jacoo", album = "All we need is time...", duration = 225 },
+        { id = "radio_jacoo_3", title = "If You Only Knew", artist = "Jacoo", album = "Withering", duration = 214 },
+        { id = "radio_jacoo_4", title = "The Last String", artist = "Jacoo / Oneira", album = "Hurt", duration = 232 },
+        { id = "radio_jacoo_5", title = "A World of Peace", artist = "Jacoo", album = "A World of Peace", duration = 245 },
+        { id = "radio_jacoo_6", title = "Withering", artist = "Jacoo", album = "Withering", duration = 230 },
+        { id = "radio_jacoo_7", title = "If You Would Stay", artist = "Jacoo", album = "If You Would Stay", duration = 262 },
+        { id = "radio_jacoo_8", title = "Eternity", artist = "Jacoo", album = "Eternity", duration = 278 },
+        { id = "radio_jacoo_9", title = "Cosmos", artist = "Jacoo", album = "Cosmos", duration = 220 },
+        { id = "radio_jacoo_10", title = "Memories", artist = "Jacoo", album = "Memories", duration = 218 },
+        { id = "radio_jacoo_11", title = "For All the Lonely Nights", artist = "Jacoo", album = "For All the Lonely Nights", duration = 240 },
+        { id = "radio_jacoo_12", title = "Castles In The Sky", artist = "Jacoo", album = "Castles In The Sky", duration = 215 },
+        { id = "radio_jacoo_13", title = "Arise", artist = "Jacoo", album = "Arise", duration = 228 },
+        { id = "radio_jacoo_14", title = "Aurora", artist = "Jacoo", album = "Aurora", duration = 234 },
+        { id = "radio_jacoo_15", title = "Drowning", artist = "Jacoo", album = "Drowning", duration = 226 },
+        { id = "radio_jacoo_16", title = "Fade Away", artist = "Jacoo", album = "Fade Away", duration = 219 },
+        { id = "radio_jacoo_17", title = "Breathe", artist = "Jacoo", album = "Breathe", duration = 242 },
+        { id = "radio_jacoo_18", title = "I Need You", artist = "Jacoo", album = "I Need You", duration = 231 },
+        { id = "radio_jacoo_19", title = "Take Me Home", artist = "Jacoo", album = "Take Me Home", duration = 248 },
+        { id = "radio_jacoo_20", title = "Sunrise", artist = "Jacoo", album = "Sunrise", duration = 235 },
+        { id = "radio_jacoo_21", title = "Unspoken", artist = "Jacoo", album = "Unspoken", duration = 224 },
+        { id = "radio_jacoo_22", title = "Lost in Thought", artist = "Jacoo", album = "Lost in Thought", duration = 250 },
+        { id = "radio_jacoo_23", title = "Longing", artist = "Jacoo", album = "Longing", duration = 216 },
+        { id = "radio_jacoo_24", title = "The Beginning", artist = "Jacoo", album = "The Beginning", duration = 238 },
+        { id = "radio_jacoo_25", title = "Distant Memories", artist = "Jacoo", album = "Distant Memories", duration = 222 },
+        { id = "radio_jacoo_26", title = "Breath of Wind", artist = "Electus", album = "Breath of Wind", duration = 240 },
+        { id = "radio_jacoo_27", title = "Temple of Light", artist = "Electus", album = "Temple of Light", duration = 255 },
+        { id = "radio_jacoo_28", title = "Another World", artist = "Electus", album = "Another World", duration = 230 },
+        { id = "radio_jacoo_29", title = "As Darkness Falls", artist = "Electus", album = "As Darkness Falls", duration = 245 },
+        { id = "radio_jacoo_30", title = "Lost in Thoughts", artist = "Actium", album = "Lost in Thoughts", duration = 260 },
+        { id = "radio_jacoo_31", title = "Reverie", artist = "Actium", album = "Reverie", duration = 240 },
+        { id = "radio_jacoo_32", title = "Journey", artist = "Michael St Laurent", album = "Journey", duration = 225 },
+        { id = "radio_jacoo_33", title = "Daydream", artist = "Michael St Laurent", album = "Daydream", duration = 230 },
+        { id = "radio_jacoo_34", title = "Better Days", artist = "CMA", album = "Better Days", duration = 238 },
+        { id = "radio_jacoo_35", title = "You're Free", artist = "CMA", album = "You're Free", duration = 245 },
+        { id = "radio_jacoo_36", title = "Tomorrow", artist = "CMA", album = "Tomorrow", duration = 252 },
+        { id = "radio_jacoo_37", title = "Paralyzed", artist = "Direct", album = "Paralyzed", duration = 215 },
+        { id = "radio_jacoo_38", title = "Memory", artist = "Direct", album = "Memory", duration = 220 },
+        { id = "radio_jacoo_39", title = "Scars", artist = "Dayseeker", album = "Scars", duration = 235 },
+        { id = "radio_jacoo_40", title = "In This Moment", artist = "Tony Anderson", album = "The Heart of Man", duration = 265 },
+      }
+    },
+    ["PORTER"] = {
+      id = "37i9dQZF1E4ucvTu1XxSDO",
+      title = "Porter Robinson 电台",
+      cover = "https://i.scdn.co/image/ab67616100005174f67786cf70976b5d87b27b5a",
+      tracks = {
+        { id = "radio_porter_1", title = "Cheerleader", artist = "Porter Robinson", album = "SMILE! :D", duration = 238 },
+        { id = "radio_porter_2", title = "Russian Roulette", artist = "Porter Robinson", album = "SMILE! :D", duration = 388 },
+        { id = "radio_porter_3", title = "Knock Yourself Out XD", artist = "Porter Robinson", album = "SMILE! :D", duration = 195 },
+        { id = "radio_porter_4", title = "Kitsune Maison Freestyle", artist = "Porter Robinson", album = "SMILE! :D", duration = 232 },
+        { id = "radio_porter_5", title = "Is There Really No Happiness?", artist = "Porter Robinson", album = "SMILE! :D", duration = 217 },
+        { id = "radio_porter_6", title = "Mona Lisa", artist = "Porter Robinson, Frost Children", album = "SMILE! :D", duration = 224 },
+        { id = "radio_porter_7", title = "Easier to Love You", artist = "Porter Robinson", album = "SMILE! :D", duration = 238 },
+        { id = "radio_porter_8", title = "Year of the Cup", artist = "Porter Robinson", album = "SMILE! :D", duration = 260 },
+        { id = "radio_porter_9", title = "Perfect Pinterest Garden", artist = "Porter Robinson", album = "SMILE! :D", duration = 192 },
+        { id = "radio_porter_10", title = "Everything To Me", artist = "Porter Robinson", album = "SMILE! :D", duration = 265 },
+        { id = "radio_porter_11", title = "Shelter", artist = "Porter Robinson, Madeon", album = "Shelter", duration = 219 },
+        { id = "radio_porter_12", title = "Look at the Sky", artist = "Porter Robinson", album = "Nurture", duration = 310 },
+        { id = "radio_porter_13", title = "Musician", artist = "Porter Robinson", album = "Nurture", duration = 239 },
+        { id = "radio_porter_14", title = "Get Your Wish", artist = "Porter Robinson", album = "Nurture", duration = 219 },
+        { id = "radio_porter_15", title = "Wind Tempos", artist = "Porter Robinson", album = "Nurture", duration = 364 },
+        { id = "radio_porter_16", title = "Mirror", artist = "Porter Robinson", album = "Nurture", duration = 307 },
+        { id = "radio_porter_17", title = "Blossom", artist = "Porter Robinson", album = "Nurture", duration = 226 },
+        { id = "radio_porter_18", title = "Something Comforting", artist = "Porter Robinson", album = "Nurture", duration = 281 },
+        { id = "radio_porter_19", title = "Unfold", artist = "Porter Robinson, Totally Enormous Extinct Dinosaurs", album = "Nurture", duration = 286 },
+        { id = "radio_porter_20", title = "Dullscythe", artist = "Porter Robinson", album = "Nurture", duration = 240 },
+        { id = "radio_porter_21", title = "Sweet Time", artist = "Porter Robinson", album = "Nurture", duration = 252 },
+        { id = "radio_porter_22", title = "Sad Machine", artist = "Porter Robinson", album = "Worlds", duration = 350 },
+        { id = "radio_porter_23", title = "Language", artist = "Porter Robinson", album = "Language", duration = 368 },
+        { id = "radio_porter_24", title = "Divinity", artist = "Porter Robinson, Amy Millan", album = "Worlds", duration = 384 },
+        { id = "radio_porter_25", title = "Sea of Voices", artist = "Porter Robinson", album = "Worlds", duration = 299 },
+        { id = "radio_porter_26", title = "Fellow Feeling", artist = "Porter Robinson", album = "Worlds", duration = 349 },
+        { id = "radio_porter_27", title = "Fresh Static Snow", artist = "Porter Robinson", album = "Worlds", duration = 358 },
+        { id = "radio_porter_28", title = "Polygon Dust", artist = "Porter Robinson, Charli Brix", album = "Worlds", duration = 209 },
+        { id = "radio_porter_29", title = "Hear the Bells", artist = "Porter Robinson, Imaginary Cities", album = "Worlds", duration = 286 },
+        { id = "radio_porter_30", title = "Lionhearted", artist = "Porter Robinson, Urban Cone", album = "Worlds", duration = 264 },
+        { id = "radio_porter_31", title = "Years of War", artist = "Porter Robinson", album = "Worlds", duration = 342 },
+        { id = "radio_porter_32", title = "Goodbye To A World", artist = "Porter Robinson", album = "Worlds", duration = 328 },
+        { id = "radio_porter_33", title = "Ghost Voices", artist = "Virtual Self", album = "Virtual Self", duration = 266 },
+        { id = "radio_porter_34", title = "Angel Voices", artist = "Virtual Self", album = "Angel Voices", duration = 396 },
+        { id = "radio_porter_35", title = "Particle Arts", artist = "Virtual Self", album = "Virtual Self", duration = 234 },
+        { id = "radio_porter_36", title = "Easy", artist = "Mat Zo, Porter Robinson", album = "Damage Control", duration = 396 },
+        { id = "radio_porter_37", title = "All My Friends", artist = "Madeon", album = "Good Faith", duration = 204 },
+        { id = "radio_porter_38", title = "Be Fine", artist = "Madeon", album = "Good Faith", duration = 208 },
+        { id = "radio_porter_39", title = "Heavy With Hoping", artist = "Madeon", album = "Good Faith", duration = 241 },
+        { id = "radio_porter_40", title = "Miracle", artist = "Madeon", album = "Good Faith", duration = 250 },
+      }
+    },
+    ["POGO"] = {
+      id = "37i9dQZF1E4urWFbKMJFVr",
+      title = "Pogo 电台",
+      cover = "https://image-cdn-fa.spotifycdn.com/image/ab67616100005174afcaf90a97588459aa26359a",
+      tracks = {
+        { id = "radio_pogo_1", title = "Forget", artist = "Pogo", album = "Kindred Shadow", duration = 224 },
+        { id = "radio_pogo_2", title = "Alice", artist = "Pogo", album = "Wonderland", duration = 153 },
+        { id = "radio_pogo_3", title = "Data & Picard", artist = "Pogo", album = "Weightless", duration = 194 },
+        { id = "radio_pogo_4", title = "Living Island", artist = "Pogo", album = "Asclepius", duration = 188 },
+        { id = "radio_pogo_5", title = "Grow Fonder", artist = "Pogo", album = "Kindred Shadow", duration = 205 },
+        { id = "radio_pogo_6", title = "Wishery", artist = "Pogo", album = "Wonderland", duration = 175 },
+        { id = "radio_pogo_7", title = "Bloom", artist = "Pogo", album = "Bloom", duration = 182 },
+        { id = "radio_pogo_8", title = "Boy & Bear", artist = "Pogo", album = "Wonderland", duration = 158 },
+        { id = "radio_pogo_9", title = "Alohamora", artist = "Pogo", album = "Wonderland", duration = 186 },
+        { id = "radio_pogo_10", title = "Wizard of Meh", artist = "Pogo", album = "Wonderland", duration = 164 },
+        { id = "radio_pogo_11", title = "Upular", artist = "Pogo", album = "Wonderland", duration = 172 },
+        { id = "radio_pogo_12", title = "Expialidocious", artist = "Pogo", album = "Wonderland", duration = 155 },
+        { id = "radio_pogo_13", title = "Whispers", artist = "Pogo", album = "Weightless", duration = 190 },
+        { id = "radio_pogo_14", title = "Lead Breakfast", artist = "Pogo", album = "Lead Breakfast", duration = 168 },
+        { id = "radio_pogo_15", title = "Go Out and Love Someone", artist = "Pogo", album = "Asclepius", duration = 195 },
+        { id = "radio_pogo_16", title = "The Boss", artist = "Pogo", album = "The Boss", duration = 180 },
+        { id = "radio_pogo_17", title = "Cloud City", artist = "Pogo", album = "Cloud City", duration = 178 },
+        { id = "radio_pogo_18", title = "Murmurs", artist = "Pogo", album = "Weightless", duration = 184 },
+        { id = "radio_pogo_19", title = "Sky Heart", artist = "Pogo", album = "Asclepius", duration = 192 },
+        { id = "radio_pogo_20", title = "One Day With You", artist = "Pogo", album = "Kindred Shadow", duration = 210 },
+        { id = "radio_pogo_21", title = "There You Are", artist = "Pogo", album = "Kindred Shadow", duration = 185 },
+        { id = "radio_pogo_22", title = "Shiny", artist = "Pogo", album = "Kindred Shadow", duration = 176 },
+        { id = "radio_pogo_23", title = "Wings for Pauline", artist = "Pogo", album = "Asclepius", duration = 180 },
+        { id = "radio_pogo_24", title = "White Magic", artist = "Pogo", album = "Wonderland", duration = 160 },
+        { id = "radio_pogo_25", title = "Toyz", artist = "Pogo", album = "Wonderland", duration = 170 },
+        { id = "radio_pogo_26", title = "Hermit", artist = "Pogo", album = "Asclepius", duration = 185 },
+        { id = "radio_pogo_27", title = "Final Cut", artist = "Pogo", album = "Weightless", duration = 195 },
+        { id = "radio_pogo_28", title = "Buttercup", artist = "Jack Stauber", album = "Pop Food", duration = 208 },
+        { id = "radio_pogo_29", title = "Oh Klahoma", artist = "Jack Stauber", album = "Pop Food", duration = 172 },
+        { id = "radio_pogo_30", title = "Coffee", artist = "Jack Stauber", album = "Shop: A Pop Opera", duration = 135 },
+        { id = "radio_pogo_31", title = "Dead Weight", artist = "Jack Stauber", album = "HiLo", duration = 198 },
+        { id = "radio_pogo_32", title = "Two Time", artist = "Jack Stauber", album = "HiLo", duration = 160 },
+        { id = "radio_pogo_33", title = "Fighter", artist = "Jack Stauber", album = "Dinner Is Not Over", duration = 152 },
+        { id = "radio_pogo_34", title = "Touch-Tone Telephone", artist = "Lemon Demon", album = "Spirit Phone", duration = 219 },
+        { id = "radio_pogo_35", title = "Cabinet Man", artist = "Lemon Demon", album = "Spirit Phone", duration = 263 },
+        { id = "radio_pogo_36", title = "Sanctuary", artist = "Joji", album = "Nectar", duration = 180 },
+        { id = "radio_pogo_37", title = "SLOW DANCING IN THE DARK", artist = "Joji", album = "BALLADS 1", duration = 209 },
+        { id = "radio_pogo_38", title = "Wait for the Moment", artist = "Vulfpeck", album = "My First Car", duration = 230 },
+        { id = "radio_pogo_39", title = "1612", artist = "Vulfpeck", album = "Fugue State", duration = 199 },
+        { id = "radio_pogo_40", title = "Animal Spirits", artist = "Vulfpeck", album = "The Beautiful Game", duration = 190 },
+      }
+    },
+    ["JAY"] = {
+      id = "37i9dQZF1E4nfFUoZvynfT",
+      title = "周杰伦 电台",
+      cover = "https://i.scdn.co/image/ab6761610000517487fbbe9ed03fbb500595e720",
+      tracks = {
+        { id = "radio_jay_1", title = "晴天", artist = "周杰伦", album = "叶惠美", duration = 269 },
+        { id = "radio_jay_2", title = "七里香", artist = "周杰伦", album = "七里香", duration = 299 },
+        { id = "radio_jay_3", title = "夜曲", artist = "周杰伦", album = "十一月的萧邦", duration = 226 },
+        { id = "radio_jay_4", title = "花海", artist = "周杰伦", album = "魔杰座", duration = 264 },
+        { id = "radio_jay_5", title = "青花瓷", artist = "周杰伦", album = "我很忙", duration = 239 },
+        { id = "radio_jay_6", title = "不能说的秘密", artist = "周杰伦", album = "不能说的秘密", duration = 296 },
+        { id = "radio_jay_7", title = "告白气球", artist = "周杰伦", album = "周杰伦的床边故事", duration = 215 },
+        { id = "radio_jay_8", title = "稻香", artist = "周杰伦", album = "魔杰座", duration = 223 },
+        { id = "radio_jay_9", title = "枫", artist = "周杰伦", album = "十一月的萧邦", duration = 277 },
+        { id = "radio_jay_10", title = "借口", artist = "周杰伦", album = "七里香", duration = 258 },
+        { id = "radio_jay_11", title = "黑色毛衣", artist = "周杰伦", album = "十一月的萧邦", duration = 251 },
+        { id = "radio_jay_12", title = "一路向北", artist = "周杰伦", album = "十一月的萧邦", duration = 295 },
+        { id = "radio_jay_13", title = "简单爱", artist = "周杰伦", album = "范特西", duration = 270 },
+        { id = "radio_jay_14", title = "开不了口", artist = "周杰伦", album = "范特西", duration = 284 },
+        { id = "radio_jay_15", title = "安静", artist = "周杰伦", album = "范特西", duration = 334 },
+        { id = "radio_jay_16", title = "珊瑚海", artist = "周杰伦, 梁心颐", album = "十一月的萧邦", duration = 256 },
+        { id = "radio_jay_17", title = "搁浅", artist = "周杰伦", album = "七里香", duration = 240 },
+        { id = "radio_jay_18", title = "轨迹", artist = "周杰伦", album = "寻找周杰伦", duration = 322 },
+        { id = "radio_jay_19", title = "龙卷风", artist = "周杰伦", album = "Jay", duration = 250 },
+        { id = "radio_jay_20", title = "大笨钟", artist = "周杰伦", album = "十二新作", duration = 243 },
+        { id = "radio_jay_21", title = "蒲公英的约定", artist = "周杰伦", album = "我很忙", duration = 247 },
+        { id = "radio_jay_22", title = "说了再见", artist = "周杰伦", album = "跨时代", duration = 284 },
+        { id = "radio_jay_23", title = "明明就", artist = "周杰伦", album = "十二新作", duration = 260 },
+        { id = "radio_jay_24", title = "退后", artist = "周杰伦", album = "依然范特西", duration = 261 },
+        { id = "radio_jay_25", title = "听妈妈的话", artist = "周杰伦", album = "依然范特西", duration = 265 },
+        { id = "radio_jay_26", title = "彩虹", artist = "周杰伦", album = "我很忙", duration = 264 },
+        { id = "radio_jay_27", title = "最长的电影", artist = "周杰伦", album = "我很忙", duration = 235 },
+        { id = "radio_jay_28", title = "甜甜的", artist = "周杰伦", album = "我很忙", duration = 243 },
+        { id = "radio_jay_29", title = "给我一首歌的时间", artist = "周杰伦", album = "魔杰座", duration = 253 },
+        { id = "radio_jay_30", title = "跨时代", artist = "周杰伦", album = "跨时代", duration = 214 },
+        { id = "radio_jay_31", title = "烟花易冷", artist = "周杰伦", album = "跨时代", duration = 263 },
+        { id = "radio_jay_32", title = "等你下课", artist = "周杰伦, 杨瑞代", album = "等你下课", duration = 270 },
+        { id = "radio_jay_33", title = "说好不哭", artist = "周杰伦, 阿信", album = "说好不哭", duration = 222 },
+        { id = "radio_jay_34", title = "兰亭序", artist = "周杰伦", album = "魔杰座", duration = 253 },
+        { id = "radio_jay_35", title = "菊花台", artist = "周杰伦", album = "依然范特西", duration = 300 },
+        { id = "radio_jay_36", title = "东风破", artist = "周杰伦", album = "叶惠美", duration = 315 },
+        { id = "radio_jay_37", title = "发如雪", artist = "周杰伦", album = "十一月的萧邦", duration = 301 },
+        { id = "radio_jay_38", title = "千里之外", artist = "周杰伦, 费玉清", album = "依然范特西", duration = 256 },
+        { id = "radio_jay_39", title = "霍元甲", artist = "周杰伦", album = "霍元甲", duration = 277 },
+        { id = "radio_jay_40", title = "黄金甲", artist = "周杰伦", album = "黄金甲", duration = 217 },
+        { id = "radio_jay_41", title = "唯一", artist = "王力宏", album = "唯一", duration = 260 },
+        { id = "radio_jay_42", title = "大城小爱", artist = "王力宏", album = "盖世英雄", duration = 224 },
+        { id = "radio_jay_43", title = "遇见", artist = "孙燕姿", album = "The Moment", duration = 209 },
+        { id = "radio_jay_44", title = "开始懂了", artist = "孙燕姿", album = "我要的幸福", duration = 271 },
+        { id = "radio_jay_45", title = "演员", artist = "薛之谦", album = "绅士", duration = 261 },
+        { id = "radio_jay_46", title = "丑八怪", artist = "薛之谦", album = "意外", duration = 253 },
+        { id = "radio_jay_47", title = "修炼爱情", artist = "林俊杰", album = "因你而在", duration = 287 },
+        { id = "radio_jay_48", title = "江南", artist = "林俊杰", album = "第二天堂", duration = 268 },
+        { id = "radio_jay_49", title = "爱我还是他", artist = "陶喆", album = "太平盛世", duration = 292 },
+        { id = "radio_jay_50", title = "普通朋友", artist = "陶喆", album = "I'm OK", duration = 255 },
+      }
+    },
+    ["MADEON"] = {
+      id = "37i9dQZF1E4BhrwyDrXw8L",
+      title = "Madeon 电台",
+      cover = "https://i.scdn.co/image/ab676161000051744cf8948aff6af5808763bb01",
+      tracks = {
+        { id = "radio_madeon_1", title = "All My Friends", artist = "Madeon", album = "Good Faith", duration = 204 },
+        { id = "radio_madeon_2", title = "Be Fine", artist = "Madeon", album = "Good Faith", duration = 208 },
+        { id = "radio_madeon_3", title = "Dream Dream Dream", artist = "Madeon", album = "Good Faith", duration = 234 },
+        { id = "radio_madeon_4", title = "Heavy With Hoping", artist = "Madeon", album = "Good Faith", duration = 241 },
+        { id = "radio_madeon_5", title = "Miracle", artist = "Madeon", album = "Good Faith", duration = 250 },
+        { id = "radio_madeon_6", title = "No Fear No More", artist = "Madeon", album = "Good Faith", duration = 195 },
+        { id = "radio_madeon_7", title = "Hold Me Just Because", artist = "Madeon", album = "Good Faith", duration = 214 },
+        { id = "radio_madeon_8", title = "Mania", artist = "Madeon", album = "Good Faith", duration = 152 },
+        { id = "radio_madeon_9", title = "Nirvana", artist = "Madeon", album = "Good Faith", duration = 212 },
+        { id = "radio_madeon_10", title = "Love You Back", artist = "Madeon", album = "Love You Back", duration = 214 },
+        { id = "radio_madeon_11", title = "The Prince", artist = "Madeon", album = "The Prince", duration = 224 },
+        { id = "radio_madeon_12", title = "Shelter", artist = "Porter Robinson, Madeon", album = "Shelter", duration = 219 },
+        { id = "radio_madeon_13", title = "Pop Culture", artist = "Madeon", album = "Pop Culture", duration = 204 },
+        { id = "radio_madeon_14", title = "You're On", artist = "Madeon, Kyan", album = "Adventure", duration = 192 },
+        { id = "radio_madeon_15", title = "Pay No Mind", artist = "Madeon, Passion Pit", album = "Adventure", duration = 240 },
+        { id = "radio_madeon_16", title = "Imperium", artist = "Madeon", album = "Adventure", duration = 198 },
+        { id = "radio_madeon_17", title = "Nonsense", artist = "Madeon, Mark Foster", album = "Adventure", duration = 225 },
+        { id = "radio_madeon_18", title = "Innocence", artist = "Madeon, Aquilo", album = "Adventure", duration = 224 },
+        { id = "radio_madeon_19", title = "Icarus", artist = "Madeon", album = "Adventure", duration = 214 },
+        { id = "radio_madeon_20", title = "Finale", artist = "Madeon, Nicholas Petricca", album = "Adventure", duration = 204 },
+        { id = "radio_madeon_21", title = "The City", artist = "Madeon", album = "Adventure", duration = 233 },
+        { id = "radio_madeon_22", title = "Technicolor", artist = "Madeon", album = "Adventure", duration = 385 },
+        { id = "radio_madeon_23", title = "Only Way Out", artist = "Madeon, Vancouver Sleep Clinic", album = "Adventure", duration = 226 },
+        { id = "radio_madeon_24", title = "Zephyr", artist = "Madeon", album = "Adventure", duration = 230 },
+        { id = "radio_madeon_25", title = "Cut the Kid", artist = "Madeon", album = "Cut the Kid", duration = 195 },
+        { id = "radio_madeon_26", title = "For You", artist = "Madeon", album = "For You", duration = 235 },
+        { id = "radio_madeon_27", title = "Pixel Empire", artist = "Madeon", album = "Adventure", duration = 244 },
+        { id = "radio_madeon_28", title = "D.A.N.C.E.", artist = "Justice", album = "†", duration = 242 },
+        { id = "radio_madeon_29", title = "Genesis", artist = "Justice", album = "†", duration = 234 },
+        { id = "radio_madeon_30", title = "One More Time", artist = "Daft Punk", album = "Discovery", duration = 320 },
+        { id = "radio_madeon_31", title = "Harder, Better, Faster, Stronger", artist = "Daft Punk", album = "Discovery", duration = 224 },
+        { id = "radio_madeon_32", title = "Something About Us", artist = "Daft Punk", album = "Discovery", duration = 231 },
+        { id = "radio_madeon_33", title = "Look at the Sky", artist = "Porter Robinson", album = "Nurture", duration = 310 },
+        { id = "radio_madeon_34", title = "Musician", artist = "Porter Robinson", album = "Nurture", duration = 239 },
+        { id = "radio_madeon_35", title = "Divinity", artist = "Porter Robinson, Amy Millan", album = "Worlds", duration = 384 },
+      }
+    },
+  }
+
+  local meta = radio_meta[key]
+  if not meta then return nil end
+
+  -- 1. 优先：运行时动态拉取真实 Spotify 曲目 (真实 ID + 官方专辑封面，修复封面空白与重启后不可播)
+  local now_s = current_time_seconds()
+  local cached = radio_pool_cache[clean_id]
+  if cached and cached.songs and (now_s - cached.at) < 1800 then
+    return { id = meta.id, title = meta.title, cover = meta.cover, songs = cached.songs }
+  end
+
+  local dynamic = build_dynamic_radio_songs(RADIO_SEEDS[key])
+  if dynamic and #dynamic > 0 then
+    radio_pool_cache[clean_id] = { songs = dynamic, at = now_s }
+    return { id = meta.id, title = meta.title, cover = meta.cover, songs = dynamic }
+  end
+
+  -- 2. 回退：离线/网络受限时使用内置静态池，保证界面不空白
+  local list = {}
+  for _, item in ipairs(meta.tracks) do
+    local s_obj = {
+      id = item.id,
+      name = item.title,
+      title = item.title,
+      artist = item.artist,
+      artists = { { id = item.artist, name = item.artist, coverUrl = "" } },
+      album = item.album,
+      albumName = item.album,
+      cover = nil,
+      coverUrl = nil,
+      imageUrl = nil,
+      duration = item.duration,
+      durationMs = item.duration * 1000,
+      provider = "spotube"
+    }
+    store.save_track_meta(item.id, s_obj)
+    table.insert(list, s_obj)
+  end
+
+  return {
+    id = meta.id,
+    title = meta.title,
+    cover = meta.cover,
+    songs = list
+  }
+end
+
+--- 清空电台内存缓存 (供测试或手动刷新使用)
+function spotify_service.clear_radio_cache()
+  radio_pool_cache = {}
+end
+
 --- 获取歌单详情与曲目 (优先采用官方 Pathfinder GQL 获取单曲独立专辑封面，降级兼容公开 Embed 与 Web API)
 function spotify_service.get_playlist(playlist_id)
   local raw_id = playlist_id
@@ -923,6 +1386,16 @@ function spotify_service.get_playlist(playlist_id)
     title = "每周新发现"
     cover = "https://pickasso.spotifycdn.com/image/ab67c0de0000deef/dt/v1/img/dw/cover/zh-Hans"
     songs = spotify_service.generate_discover_weekly_songs()
+  end
+
+  -- 5. 动态算法电台保底算法：针对 37i9dQZF1E 系列算法电台，在云端未开放公开 trackList 时，自动注入专属高品质艺人电台曲目池 (30~50首)
+  if #songs == 0 and (string.find(clean_id, "37i9dQZF1E", 1, true) or string.find(string.lower(title), "电台", 1, true) or string.find(string.lower(title), "radio", 1, true)) then
+    local radio_res = spotify_service.generate_radio_songs(clean_id, title)
+    if radio_res and #radio_res.songs > 0 then
+      title = radio_res.title or title
+      cover = radio_res.cover or cover
+      songs = radio_res.songs
+    end
   end
 
   return {

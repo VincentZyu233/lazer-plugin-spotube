@@ -75,6 +75,25 @@ function matcher.score(track, candidate)
   local target_duration = tonumber(track.durationMs) or 0
   local cand_duration = tonumber(candidate.durationMs) or 0
 
+  -- 主歌手 (多歌手取第一位) 用于硬熔断与上传者匹配
+  local raw_artist = tostring(track.artist or "")
+  local primary_raw = raw_artist
+  for _, sep in ipairs({",", ";", "&", "、", " feat", " ft", " / "}) do
+    local p = string.find(primary_raw, sep, 1, true)
+    if p then primary_raw = string.sub(primary_raw, 1, p - 1) end
+  end
+  local primary_artist = matcher.normalize(primary_raw)
+  local artist_key = (string.len(primary_artist) > 0) and primary_artist or target_artist
+
+  -- 0. 艺人硬熔断：目标歌手存在时，上传者与标题都不含该歌手 → 直接 0 分 (杜绝同名他歌)
+  if string.len(artist_key) > 0 then
+    local artist_in_uploader = string.find(cand_uploader, artist_key, 1, true) ~= nil
+    local artist_in_title = string.find(cand_title, artist_key, 1, true) ~= nil
+    if not artist_in_uploader and not artist_in_title then
+      return 0.0
+    end
+  end
+
   -- 0. 时长硬熔断判定 (Hard Veto): 若时长相差悬殊，直接一票否决 (0.0 分)，杜绝同艺人误匹配
   if target_duration >= 45000 and cand_duration > 0 then
     local diff_ms = math.abs(cand_duration - target_duration)
@@ -114,8 +133,8 @@ function matcher.score(track, candidate)
 
   -- 2. 上传者/艺人匹配度 (+0.3)
   local is_uploader_match = false
-  if string.len(target_artist) > 0 and string.len(cand_uploader) > 0 then
-    if string.find(cand_uploader, target_artist, 1, true) or string.find(target_artist, cand_uploader, 1, true) then
+  if string.len(artist_key) > 0 and string.len(cand_uploader) > 0 then
+    if string.find(cand_uploader, artist_key, 1, true) or string.find(artist_key, cand_uploader, 1, true) then
       confidence = confidence + 0.3
       is_uploader_match = true
     end
@@ -134,7 +153,7 @@ function matcher.score(track, candidate)
   end
 
   -- 4. 艺人名出现在视频标题中 (+0.1)
-  if string.len(target_artist) > 0 and string.find(cand_title, target_artist, 1, true) then
+  if string.len(artist_key) > 0 and string.find(cand_title, artist_key, 1, true) then
     confidence = confidence + 0.1
   end
 

@@ -221,6 +221,43 @@ function lyrics_service.get_lyrics(title, artist, album, duration_s, log_step)
     duration_s = duration_s
   })
 
+  -- 艺人兼容性严格判定：杜绝跨歌手误套用同名歌词
+  local function is_artist_compatible(cand_artist, target_artist)
+    if not target_artist or target_artist == "" then return true end
+    if not cand_artist or cand_artist == "" then return false end
+    local c = string.lower(tostring(cand_artist))
+    local t = string.lower(tostring(target_artist))
+    return string.find(c, t, 1, true) ~= nil or string.find(t, c, 1, true) ~= nil
+  end
+
+  -- 时长偏差熔断：候选与原曲时长相差过大时直接丢弃，避免同名不同版本误匹配
+  local function duration_mismatch(cand, target_s)
+    local t = tonumber(target_s)
+    local c = tonumber(cand and cand.duration)
+    if not t or t <= 0 or not c or c <= 0 then return false end
+    local diff = math.abs(c - t)
+    return diff > 35 and (diff / t) > 0.18
+  end
+
+  -- 缺少歌手信息时严禁盲搜：宁可无歌词，也绝不把同名他人歌词写进宿主缓存
+  if not primary_artist or primary_artist == "" then
+    log("skip_no_artist", {})
+    return nil
+  end
+
+  -- 宿主 lyrics 回调只有 10 秒预算：后续阶段超时前主动收手，避免插件被重启
+  local started_at = 0
+  if host and type(host.now) == "function" then
+    local ok, ms = pcall(host.now)
+    if ok and type(ms) == "number" then started_at = ms end
+  end
+  local function time_up(limit_ms)
+    if started_at <= 0 or not host or type(host.now) ~= "function" then return false end
+    local ok, ms = pcall(host.now)
+    if not ok or type(ms) ~= "number" then return false end
+    return (ms - started_at) > limit_ms
+  end
+
   local res = nil
 
   -- 1. 第一阶：精确单曲匹配 /api/get (clean_title + primary_artist + duration)
@@ -242,11 +279,19 @@ function lyrics_service.get_lyrics(title, artist, album, duration_s, log_step)
     err = (not ok1 and tostring(r1)) or err1
   })
   if ok1 and r1 and type(r1) == "table" then
-    res = r1
+    if r1.instrumental == true then
+      log("instrumental_identified_stage1", {})
+      return { lines = {}, raw_lrc = "", source = "lrclib", synced = false, hasSynced = false, pureMusic = true }
+    end
+    if is_artist_compatible(r1.artistName, primary_artist) and not duration_mismatch(r1, duration_s) then
+      res = r1
+    else
+      log("stage1_candidate_rejected", { artist = r1.artistName, duration = r1.duration })
+    end
   end
 
   -- 2. 第二阶：若精确匹配未命中或缺少 syncedLyrics，去除 duration 再次尝试 /api/get (宽容模式)
-  if not res or not res.syncedLyrics or string.len(tostring(res.syncedLyrics)) == 0 then
+  if (not res or not res.syncedLyrics or string.len(tostring(res.syncedLyrics)) == 0) and not time_up(4000) then
     local q2 = "track_name=" .. url_encode(query_title)
     if primary_artist and string.len(primary_artist) > 0 then
       q2 = q2 .. "&artist_name=" .. url_encode(primary_artist)
@@ -260,15 +305,25 @@ function lyrics_service.get_lyrics(title, artist, album, duration_s, log_step)
       has_synced = (ok2 and type(r2) == "table" and r2.syncedLyrics ~= nil and string.len(tostring(r2.syncedLyrics)) > 0),
       err = (not ok2 and tostring(r2)) or err2
     })
-    if ok2 and r2 and type(r2) == "table" and r2.syncedLyrics and string.len(tostring(r2.syncedLyrics)) > 0 then
-      res = r2
-    elseif not res and ok2 and r2 and type(r2) == "table" then
-      res = r2
+    if ok2 and r2 and type(r2) == "table" then
+      if r2.instrumental == true then
+        log("instrumental_identified_stage2", {})
+        return { lines = {}, raw_lrc = "", source = "lrclib", synced = false, hasSynced = false, pureMusic = true }
+      end
+      if is_artist_compatible(r2.artistName, primary_artist) and not duration_mismatch(r2, duration_s) then
+        if r2.syncedLyrics and string.len(tostring(r2.syncedLyrics)) > 0 then
+          res = r2
+        elseif not res then
+          res = r2
+        end
+      else
+        log("stage2_candidate_rejected", { artist = r2.artistName, duration = r2.duration })
+      end
     end
   end
 
   -- 3. 第三阶：若仍未命中 syncedLyrics，通过 /api/search 进行全局检索 (clean_title + primary_artist)
-  if not res or not res.syncedLyrics or string.len(tostring(res.syncedLyrics)) == 0 then
+  if (not res or not res.syncedLyrics or string.len(tostring(res.syncedLyrics)) == 0) and not time_up(5000) then
     local search_terms = query_title .. (primary_artist ~= "" and (" " .. primary_artist) or "")
     local s_url = constants.HOST_LRCLIB .. "/api/search?q=" .. url_encode(search_terms)
     log("stage3_request", { url = s_url })
@@ -281,21 +336,36 @@ function lyrics_service.get_lyrics(title, artist, album, duration_s, log_step)
     })
     if ok3 and s_res and type(s_res) == "table" and #s_res > 0 then
       local found_synced = false
+      local found_instrumental = false
       for _, it in ipairs(s_res) do
-        if it.syncedLyrics and string.len(tostring(it.syncedLyrics)) > 0 then
-          res = it
-          found_synced = true
-          break
+        if is_artist_compatible(it.artistName, primary_artist) and not duration_mismatch(it, duration_s) then
+          if it.syncedLyrics and string.len(tostring(it.syncedLyrics)) > 0 then
+            res = it
+            found_synced = true
+            break
+          end
+          if it.instrumental == true then
+            found_instrumental = true
+          end
         end
       end
+      if not found_synced and found_instrumental and (not res or not res.plainLyrics) then
+        log("instrumental_identified_stage3", {})
+        return { lines = {}, raw_lrc = "", source = "lrclib", synced = false, hasSynced = false, pureMusic = true }
+      end
       if not found_synced and (not res or not res.plainLyrics) then
-        res = s_res[1]
+        for _, it in ipairs(s_res) do
+          if is_artist_compatible(it.artistName, primary_artist) and it.instrumental ~= true and not duration_mismatch(it, duration_s) then
+            res = it
+            break
+          end
+        end
       end
     end
   end
 
-  -- 4. 第四阶：若检索 title + artist 仍未找到任何结果，使用 query_title 单独发起检索
-  if not res or not res.syncedLyrics or string.len(tostring(res.syncedLyrics)) == 0 then
+  -- 4. 第四阶：若检索 title + artist 仍未找到任何结果，使用 query_title 单独发起检索 (必须严格检查歌手吻合度)
+  if (not res or not res.syncedLyrics or string.len(tostring(res.syncedLyrics)) == 0) and not time_up(6500) then
     local s_url2 = constants.HOST_LRCLIB .. "/api/search?q=" .. url_encode(query_title)
     log("stage4_request", { url = s_url2 })
     local ok4, s_res2, err4 = pcall(http.get, s_url2, headers)
@@ -306,16 +376,29 @@ function lyrics_service.get_lyrics(title, artist, album, duration_s, log_step)
       err = (not ok4 and tostring(s_res2)) or err4
     })
     if ok4 and s_res2 and type(s_res2) == "table" and #s_res2 > 0 then
+      local found_instrumental4 = false
       for _, it in ipairs(s_res2) do
-        if it.syncedLyrics and string.len(tostring(it.syncedLyrics)) > 0 then
-          res = it
-          break
+        -- 严格防串词：标题相同但歌手完全不一致或时长严重不符时严禁采纳
+        if is_artist_compatible(it.artistName, primary_artist) and not duration_mismatch(it, duration_s) then
+          if it.syncedLyrics and string.len(tostring(it.syncedLyrics)) > 0 then
+            res = it
+            break
+          end
+          if it.instrumental == true then
+            found_instrumental4 = true
+          end
         end
       end
-      if not res and s_res2[1] then
-        res = s_res2[1]
+      if not res and found_instrumental4 then
+        log("instrumental_identified_stage4", {})
+        return { lines = {}, raw_lrc = "", source = "lrclib", synced = false, hasSynced = false, pureMusic = true }
       end
     end
+  end
+
+  -- 纯音乐终审拦截
+  if res and res.instrumental == true then
+    return { lines = {}, raw_lrc = "", source = "lrclib", synced = false, hasSynced = false, pureMusic = true }
   end
 
   if not res or type(res) ~= "table" then

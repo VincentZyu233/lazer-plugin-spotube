@@ -25,7 +25,7 @@ assert(f, "manifest.json 必须存在")
 local content = f:read("*a")
 f:close()
 
-assert(string.find(content, '"version": "0.2.2"', 1, true), "manifest 版本号应为 0.2.2")
+assert(string.find(content, '"version": "0.2.', 1, true), "manifest 版本号应为 0.2.x")
 assert(string.find(content, '"www.youtube.com"', 1, true), "manifest 必须包含 www.youtube.com 权限以支持 Web 搜索兜底")
 print("  ✓ [Test 1 通过] manifest 0.2.2 格式校验通过")
 

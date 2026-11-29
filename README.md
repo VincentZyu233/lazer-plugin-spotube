@@ -170,6 +170,24 @@ node tools/build.js
 
 ---
 
+## 🧹 升级排障：清理 Lazer 宿主缓存
+
+Lazer 宿主会按 `lyrics:<trackId>` 把歌词缓存 **7 天**、歌单快照缓存 10 分钟，命中时**不会调用插件**。因此升级插件后（尤其是修复过错误歌词、电台封面/真实 ID 的版本），旧的错误数据会继续显示。
+
+请关闭 Lazer 后运行仓库内的清理脚本：
+
+```powershell
+# 仅清理歌词缓存（推荐，保留歌单/首页快照）
+powershell -ExecutionPolicy Bypass -File tools/clear_lazer_cache.ps1 -LyricsOnly
+
+# 清理全部目录缓存（歌单/搜索/首页/歌词，下次打开自动重新拉取）
+powershell -ExecutionPolicy Bypass -File tools/clear_lazer_cache.ps1 -All
+```
+
+脚本会自动覆盖 `%LOCALAPPDATA%\dev.naominet\lazer_nextgen\lazer_cache_v1\data` 与 `%APPDATA%\dev.naominet\lazer_nextgen\cached_lyrics`。
+
+---
+
 ## 💖 鸣谢与致敬
 
 - [chuxuehaocai/Lazer](https://github.com/chuxuehaocai/Lazer) - 优雅而纯粹的手工打造跨平台音乐播放器（AGPL-3.0），为本项目提供了核心扩展宿主与运行时环境。
