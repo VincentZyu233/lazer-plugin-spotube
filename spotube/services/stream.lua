@@ -437,6 +437,12 @@ function stream_service.resolve_stream(args)
       dbg.stream = { suffix = res.suffix, bitRate = res.bitRate }
     end
     pcall(store.set, "debug_stream_latest", dbg)
+    if clean_id and clean_id ~= "" then
+      pcall(store.set, "debug_stream:" .. clean_id, dbg)
+    end
+    if not dbg.ok then
+      pcall(host.log, "info", "[spotube stream] " .. tostring(clean_id), { error = err, total_ms = dbg.total_ms })
+    end
     return res, err
   end
 

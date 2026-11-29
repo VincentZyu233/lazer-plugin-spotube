@@ -771,7 +771,7 @@ function spotify_service.generate_radio_songs(radio_id, radio_title)
     ["AURORA"] = {
       id = "37i9dQZF1E4vTzJp9Z1p2U",
       title = "AURORA 电台",
-      cover = "https://i.scdn.co/image/ab6761610000e5ebafcaf90a97588459aa26359a",
+      cover = "https://i.scdn.co/image/ab6761610000e5ebeefc6f13cec94fe613a6c1c8",
       tracks = {
         { id = "radio_aurora_1", title = "Runaway", artist = "AURORA", album = "All My Demons Greeting Me As A Friend", duration = 248 },
         { id = "radio_aurora_2", title = "Cure For Me", artist = "AURORA", album = "The Gods We Can Touch", duration = 201 },
@@ -1470,10 +1470,10 @@ function spotify_service.get_home_feed()
       title = "AURORA 电台",
       subtitle = "包含 Paris Paloma, Billie Eilish, Tom Odell 等艺人的作品",
       description = "包含 Paris Paloma, Billie Eilish, Tom Odell 等艺人的作品",
-      cover = "https://i.scdn.co/image/ab6761610000e5ebafcaf90a97588459aa26359a",
-      coverUrl = "https://i.scdn.co/image/ab6761610000e5ebafcaf90a97588459aa26359a",
-      imageUrl = "https://i.scdn.co/image/ab6761610000e5ebafcaf90a97588459aa26359a",
-      picUrl = "https://i.scdn.co/image/ab6761610000e5ebafcaf90a97588459aa26359a",
+      cover = "https://i.scdn.co/image/ab6761610000e5ebeefc6f13cec94fe613a6c1c8",
+      coverUrl = "https://i.scdn.co/image/ab6761610000e5ebeefc6f13cec94fe613a6c1c8",
+      imageUrl = "https://i.scdn.co/image/ab6761610000e5ebeefc6f13cec94fe613a6c1c8",
+      picUrl = "https://i.scdn.co/image/ab6761610000e5ebeefc6f13cec94fe613a6c1c8",
       songCount = 50,
       trackCount = 50,
       isFavorites = false,
