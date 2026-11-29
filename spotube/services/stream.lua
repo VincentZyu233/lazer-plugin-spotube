@@ -19,6 +19,26 @@ end
 --- 单次 stream 调用的软耗时上限：宿主预算 40s，超过后主动放弃后续请求，避免插件被重启
 local STREAM_SOFT_BUDGET_MS = 25000
 
+--- 纯字符串切分 "MM:SS" / "HH:MM:SS"
+--- 必须避开 gmatch：宿主 lua_dardo_plus 的实现有缺陷，会抛 RangeError
+local function split_time_parts(t)
+  local parts = {}
+  local start = 1
+  while true do
+    local p = string.find(t, ":", start, true)
+    local piece
+    if p then
+      piece = string.sub(t, start, p - 1)
+      start = p + 1
+    else
+      piece = string.sub(t, start)
+    end
+    table.insert(parts, tonumber(piece) or 0)
+    if not p then break end
+  end
+  return parts
+end
+
 --- 获取 YouTube 访客标识
 local function ensure_visitor_data()
   local cached = store.get("yt_visitor_data")
@@ -89,10 +109,7 @@ local function parse_music_item(it)
     local t = runs[i]
     local colon = string.find(t, ":", 1, true)
     if colon and string.len(t) <= 8 then
-      local parts = {}
-      for part in string.gmatch(t, "[^:]+") do
-        table.insert(parts, tonumber(part) or 0)
-      end
+      local parts = split_time_parts(t)
       if #parts == 2 then
         durationMs = (parts[1] * 60 + parts[2]) * 1000
       elseif #parts == 3 then
@@ -197,10 +214,7 @@ local function parse_video_renderer(v)
   if v.lengthText then dur_str = v.lengthText.simpleText or "" end
   local durationMs = 0
   if string.find(dur_str, ":", 1, true) then
-    local parts = {}
-    for part in string.gmatch(dur_str, "[^:]+") do
-      table.insert(parts, tonumber(part) or 0)
-    end
+    local parts = split_time_parts(dur_str)
     if #parts == 2 then
       durationMs = (parts[1] * 60 + parts[2]) * 1000
     elseif #parts == 3 then

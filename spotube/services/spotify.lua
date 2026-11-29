@@ -45,6 +45,18 @@ local function current_time_seconds()
   return 0
 end
 
+--- 纯字节 trim (宿主 string.gsub 不支持 Lua 的 %s 模式，不能用于去空白)
+local function trim_plain(s)
+  if not s then return "" end
+  local str = tostring(s)
+  local fb = 1
+  local lb = string.len(str)
+  while fb <= lb and string.byte(str, fb) <= 32 do fb = fb + 1 end
+  while lb >= fb and string.byte(str, lb) <= 32 do lb = lb - 1 end
+  if lb < fb then return "" end
+  return string.sub(str, fb, lb)
+end
+
 --- 清洗实体 ID (剥离 spotube:playlist: 或复合前缀)
 function spotify_service.clean_id(raw_id)
   local str = tostring(raw_id or "")
@@ -2492,8 +2504,8 @@ function spotify_service.resolve_artist(artist_id_or_name)
     if p then
       local sub1 = string.sub(raw, 1, p - 1)
       local sub2 = string.sub(raw, p + string.len(sep))
-      sub1 = string.gsub(sub1, "^%s*(.-)%s*$", "%1")
-      sub2 = string.gsub(sub2, "^%s*(.-)%s*$", "%1")
+      sub1 = trim_plain(sub1)
+      sub2 = trim_plain(sub2)
       if sub1 ~= "" and sub1 ~= raw then table.insert(candidate_names, sub1) end
       if sub2 ~= "" and sub2 ~= raw then table.insert(candidate_names, sub2) end
     end

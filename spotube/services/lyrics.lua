@@ -71,6 +71,32 @@ local function get_primary_artist(artist_str)
   return (fb <= lb) and safe_sub(s, fb, lb) or s
 end
 
+-- 纯字节切分文本行 (宿主 lua_dardo_plus 的 gmatch 实现有缺陷，严禁使用)
+local function split_text_lines(text)
+  local lines = {}
+  if not text or text == "" then return lines end
+  local len = string.len(text)
+  local start = 1
+  local i = 1
+  while i <= len do
+    local b = string.byte(text, i)
+    if b == 10 or b == 13 then
+      if i > start then
+        table.insert(lines, string.sub(text, start, i - 1))
+      end
+      if b == 13 and i < len and string.byte(text, i + 1) == 10 then
+        i = i + 1
+      end
+      start = i + 1
+    end
+    i = i + 1
+  end
+  if start <= len then
+    table.insert(lines, string.sub(text, start, len))
+  end
+  return lines
+end
+
 -- 清洗歌曲标题（纯子串查找与截断，完全杜绝 Dart RegExp 解析错误）
 local function get_clean_title(title_str)
   if not title_str or title_str == "" then return "" end
@@ -123,7 +149,7 @@ local function parse_lrc(raw_lrc)
   local ok, res = pcall(function()
     local lines = {}
 
-    for line in string.gmatch(raw_lrc, "[^\r\n]+") do
+    for _, line in ipairs(split_text_lines(raw_lrc)) do
       local line_len = string.len(line)
       if line_len >= 3 and safe_sub(line, 1, 1) == "[" then
         local rightBracket = string.find(line, "]", 2, true)
@@ -422,7 +448,7 @@ function lyrics_service.get_lyrics(title, artist, album, duration_s, log_step)
     -- 格式化为 stepped LRC 确保 Lazer 能够完整解析每一行并正常呈现滚动/纯文本歌词视图
     log("formatting_plain_lyrics_to_stepped", { len = string.len(tostring(res.plainLyrics)) })
     local plain_lines = {}
-    for line in string.gmatch(tostring(res.plainLyrics), "[^\r\n]+") do
+    for _, line in ipairs(split_text_lines(tostring(res.plainLyrics))) do
       local fb = 1
       local lb = string.len(line)
       while fb <= lb and string.byte(line, fb) <= 32 do fb = fb + 1 end

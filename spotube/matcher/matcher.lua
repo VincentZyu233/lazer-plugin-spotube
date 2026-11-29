@@ -159,7 +159,7 @@ function matcher.score(track, candidate)
 
   -- 5. 官方 Topic 频道判定 (+0.1 优先选择)
   -- YouTube 官方生成的 "Artist - Topic" 频道为直接发行的纯音频流，音质最佳且无 MV 杂音
-  local is_topic_channel = string.find(string.lower(raw_uploader), "%-%s*topic") ~= nil
+  local is_topic_channel = string.find(string.lower(raw_uploader), "topic", 1, true) ~= nil
   if is_topic_channel and is_uploader_match then
     confidence = confidence + 0.1
   end
