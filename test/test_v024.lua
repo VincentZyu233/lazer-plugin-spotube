@@ -168,6 +168,10 @@ local YTM_RUSSIAN_BODY = [==[
 {"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":[{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"7E60JZuCaFI"},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Russian Roulette"},{"text":"Astrale"},{"text":"•"},{"text":"Russian Roulette"},{"text":"•"},{"text":"6:34"}]}}}]}}]}}]}}}}]}}}
 ]==]
 
+local YTM_NODKRAI_BODY = [==[
+{"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":[{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"UGyfT2hGUD8"},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"ナド・クライ"},{"text":"HOYO-MiX"},{"text":"&"},{"text":"AURORA"},{"text":"•"},{"text":"4:21"}]}}}]}}]}}]}}}}]}}}
+]==]
+
 local WEB_PLAIN_BODY = [==[
 {"contents":{"twoColumnSearchResultsRenderer":{"primaryContents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[{"videoRenderer":{"videoId":"7E60JZuCaFI","title":{"runs":[{"text":"Russian Roulette"}]},"ownerText":{"runs":[{"text":"Astrale"}]},"lengthText":{"simpleText":"6:34"}}},{"videoRenderer":{"videoId":"clXvbbhSFiA","title":{"runs":[{"text":"Porter Robinson - Everything Goes On"}]},"ownerText":{"runs":[{"text":"Porter Robinson"}]},"lengthText":{"simpleText":"3:23"}}}]}}]}}}}}
 ]==]
@@ -210,6 +214,8 @@ _G.host = {
     if string.find(url, "music.youtube.com/youtubei/v1/search", 1, true) then
       if string.find(body, '"query":"music"', 1, true) then
         return { status = 200, body = YTM_SESSION_BODY }
+      elseif string.find(body, "HOYO-MiX", 1, true) then
+        return { status = 200, body = YTM_NODKRAI_BODY }
       elseif string.find(body, "Russian Roulette", 1, true) then
         return { status = 200, body = YTM_RUSSIAN_BODY }
       end
@@ -281,6 +287,7 @@ assert(s_official >= 0.9, "官方视频必须获得高分")
 local multi_track = { title = "Shelter", artist = "Porter Robinson, Madeon", durationMs = 219000 }
 local multi_cand = { id = "abc", title = "Porter Robinson & Madeon - Shelter", uploader = "Porter Robinson", durationMs = 219000 }
 assert(matcher.score(multi_track, multi_cand) >= 0.7, "多歌手曲目取主歌手后仍应匹配")
+assert(matcher.artist_matches("HOYO-MiX, AURORA", "HOYO-MiX", "ナド・クライ"), "本地化标题兜底应识别主歌手")
 print("  ✓ [Test 2 通过] 歌手硬熔断与多歌手主歌手匹配通过")
 
 print(">>> [Test 3] 验证 YouTube Music 已知路径解析 (AURORA - Runaway)")
@@ -329,6 +336,28 @@ assert(has_official_step, "调试埋点应包含 official_search 步骤")
 print(string.format("  -> 选中官方视频: %s, Web 搜索次数: %d", tostring(last_player_vid), #web_searches))
 print("  ✓ [Test 4 通过] 官方查询兜底与调试埋点通过")
 
+print(">>> [Test 5] 验证本地化标题兜底 (Spotify 中文名 vs YouTube 日文名)")
+mock_storage["meta:TEST_NODKRAI_ID"] = {
+  title = "挪德卡莱",
+  name = "挪德卡莱",
+  artist = "HOYO-MiX, AURORA",
+  durationMs = 260318,
+  coverUrl = "https://i.scdn.co/image/ab67616d0000b273c379325088c2845fe85cd70a"
+}
+last_player_vid = nil
+web_searches = {}
+local res_nod = stream.resolve_stream({ id = "TEST_NODKRAI_ID" })
+assert(type(res_nod) == "table" and res_nod.url ~= nil, "本地化标题歌曲应成功解析")
+assert_eq(last_player_vid, "UGyfT2hGUD8", "应选择 YouTube Music 首条官方音轨")
+assert_eq(#web_searches, 0, "兜底命中后不应触发 Web/official 慢搜索")
+local dbg_nod = mock_storage["debug_stream_latest"]
+local has_translated = false
+for _, s in ipairs(dbg_nod.steps or {}) do
+  if s.step == "translated_title_fallback" then has_translated = true end
+end
+assert(has_translated, "调试埋点应包含 translated_title_fallback")
+print("  ✓ [Test 5 通过] 本地化标题兜底与慢搜索跳过校验通过")
+
 print("==================================================")
-print("     🎉 v0.2.4 全部测试用例 (4/4) 100% 成功通过!     ")
+print("     🎉 v0.2.4 全部测试用例 (5/5) 100% 成功通过!     ")
 print("==================================================")

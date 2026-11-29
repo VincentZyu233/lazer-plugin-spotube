@@ -60,6 +60,25 @@ function matcher.core_title(title)
   return matcher.normalize(title)
 end
 
+--- 提取主歌手 (多歌手取第一位，纯子串切分)
+function matcher.primary_artist(artist)
+  local raw = tostring(artist or "")
+  for _, sep in ipairs({",", ";", "&", "、", " feat", " ft", " / "}) do
+    local p = string.find(raw, sep, 1, true)
+    if p then raw = string.sub(raw, 1, p - 1) end
+  end
+  return matcher.normalize(raw)
+end
+
+--- 判断候选上传者/标题是否包含目标主歌手 (用于本地化标题兜底)
+function matcher.artist_matches(track_artist, candidate_uploader, candidate_title)
+  local primary = matcher.primary_artist(track_artist)
+  if primary == "" then return false end
+  local up = matcher.normalize(candidate_uploader or "")
+  local ti = matcher.normalize(candidate_title or "")
+  return string.find(up, primary, 1, true) ~= nil or string.find(ti, primary, 1, true) ~= nil
+end
+
 --- 计算音轨匹配置信度得分 (0.0 ~ 1.0)
 -- @param track: Spotify 原曲信息 { title, artist, durationMs, album }
 -- @param candidate: YouTube 候选曲目 { id, title, uploader, durationMs }
@@ -76,13 +95,7 @@ function matcher.score(track, candidate)
   local cand_duration = tonumber(candidate.durationMs) or 0
 
   -- 主歌手 (多歌手取第一位) 用于硬熔断与上传者匹配
-  local raw_artist = tostring(track.artist or "")
-  local primary_raw = raw_artist
-  for _, sep in ipairs({",", ";", "&", "、", " feat", " ft", " / "}) do
-    local p = string.find(primary_raw, sep, 1, true)
-    if p then primary_raw = string.sub(primary_raw, 1, p - 1) end
-  end
-  local primary_artist = matcher.normalize(primary_raw)
+  local primary_artist = matcher.primary_artist(track.artist)
   local artist_key = (string.len(primary_artist) > 0) and primary_artist or target_artist
 
   -- 0. 艺人硬熔断：目标歌手存在时，上传者与标题都不含该歌手 → 直接 0 分 (杜绝同名他歌)

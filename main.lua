@@ -215,7 +215,21 @@ function plugin.call(operation, args)
       provider = "spotube"
     }
   elseif operation == "stream" then
-    local res, err = stream.resolve_stream(args)
+    local ok, res, err = pcall(stream.resolve_stream, args)
+    if not ok then
+      local store = require("spotube.core.store")
+      pcall(store.set, "debug_stream_crash", {
+        id = type(args) == "table" and (args.id or args.songId or "") or tostring(args or ""),
+        error = tostring(res),
+        at = (host and host.now and host.now()) or 0
+      })
+      return {
+        error = {
+          code = 500,
+          message = "音频解析异常: " .. tostring(res)
+        }
+      }
+    end
     if not res or type(res) ~= "table" or not res.url then
       return {
         error = {

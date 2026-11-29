@@ -15,6 +15,7 @@
 - 新增 `official audio` 二次查询：主查询得分不足 0.75 时自动补搜，解决普通查询被同名他歌/无关视频占据排名的问题（《Russian Roulette》可精准命中作者官方 Lyric Video `qVtbUKuYcY8`）。
 - 匹配器新增**歌手硬熔断**：上传者与标题都不包含目标主歌手时直接 0 分，杜绝 Astrale 等同名他歌被误播。
 - 修复多歌手曲目（如 `Porter Robinson, Madeon`）按主歌手进行匹配与熔断。
+- **本地化标题兜底**：Spotify 中文标题与 YouTube 日/英译名不一致时（如《挪德卡莱》/`ナド・クライ`），若 YTM 首条候选歌手匹配且时长误差 ≤8s，则直接采纳，避免误判无源或触发慢速 Web 搜索。
 - **加强部分曲目的 YouTube 音频匹配**：以 Porter Robinson《Russian Roulette》为例，普通搜索容易被同名他歌（Astrale，6:34）或无关视频占据；加入 `official audio` 兜底、歌手硬熔断与时长熔断后，可稳定命中作者官方 Lyric Video（`qVtbUKuYcY8`），并正常展示 LRCLib 逐行同步歌词：
 
 ![LRCLib 同步歌词 · Porter Robinson - Russian Roulette](docs/images/preview/lyrics.lrclib.porter-robinson.russian-roulette.png)
@@ -23,6 +24,7 @@
 
 ### ⏱️ 超时保护与可观测性
 - `stream` 全流程加入 25 秒软预算：超过后主动放弃后续网络请求并返回可捕获错误，避免击穿宿主预算被杀进程。
+- `stream` 外层新增 `pcall` 崩溃捕获：异常写入 `debug_stream_crash`，返回可捕获错误，不再直接表现为“无响应”。
 - `lyrics` 各检索阶段加入 4 / 5 / 6.5 秒阈值，超过后主动收手，保护 10 秒回调预算。
 - 新增 `debug_stream_latest` 埋点（步骤耗时、候选数量、选中视频、player 结果、最终错误），便于定位线上问题。
 - 实测确认：音频 `googlevideo` 直连不可达、走系统代理正常；宿主 2.1.0 原生音频缓存已使用系统代理，无需插件额外处理。

@@ -39,6 +39,26 @@ local function split_time_parts(t)
   return parts
 end
 
+--- 本地化版本词过滤 (避免把翻唱/伴奏/Remix 当成原曲兜底)
+local function has_suspicious_version(title)
+  local t = string.lower(tostring(title or ""))
+  for _, word in ipairs({ "cover", "remix", "instrumental", "karaoke", "8-bit", "reaction", "mashup" }) do
+    if string.find(t, word, 1, true) then return true end
+  end
+  return false
+end
+
+--- 本地化标题兜底：Spotify 中文名 vs YouTube 日/英译名 (如《挪德卡莱》/ナド・クライ)
+local function is_translated_title_match(track_info, candidate)
+  if not candidate or not candidate.id then return false end
+  if has_suspicious_version(candidate.title) then return false end
+  if not matcher.artist_matches(track_info.artist, candidate.uploader, candidate.title) then return false end
+  local target = tonumber(track_info.durationMs) or 0
+  local dur = tonumber(candidate.durationMs) or 0
+  if target <= 45000 or dur <= 0 then return false end
+  return math.abs(dur - target) <= 8000
+end
+
 --- 获取 YouTube 访客标识
 local function ensure_visitor_data()
   local cached = store.get("yt_visitor_data")
@@ -526,8 +546,25 @@ function stream_service.resolve_stream(args)
     best_score = best_score
   })
 
+  -- 本地化标题兜底：中文 Spotify 标题 vs 日/英 YouTube 标题
+  local translated_fallback = false
+  if (not best_cand or best_score < 0.45) and yt_music_candidates and #yt_music_candidates > 0 then
+    local top = yt_music_candidates[1]
+    if is_translated_title_match(track_info, top) then
+      best_cand = top
+      best_score = 0.5
+      translated_fallback = true
+      step("translated_title_fallback", {
+        id = top.id,
+        title = top.title,
+        uploader = top.uploader,
+        durationMs = top.durationMs
+      })
+    end
+  end
+
   -- 备用通道 2: YouTube Web 全局视频检索 (当未匹配到或得分不理想时触发)
-  if (not best_cand or best_score < 0.55) and elapsed_ms() < STREAM_SOFT_BUDGET_MS then
+  if not translated_fallback and (not best_cand or best_score < 0.55) and elapsed_ms() < STREAM_SOFT_BUDGET_MS then
     web_candidates = search_youtube_web(query)
     if web_candidates and #web_candidates > 0 then
       local web_cand, web_score = matcher.find_best_match(track_info, web_candidates)
@@ -544,7 +581,7 @@ function stream_service.resolve_stream(args)
   end
 
   -- 备用通道 3: 官方音频/歌词视频查询 (解决普通查询排名不佳、同名他歌抢占的问题)
-  if (not best_cand or best_score < 0.75) and elapsed_ms() < STREAM_SOFT_BUDGET_MS then
+  if not translated_fallback and (not best_cand or best_score < 0.75) and elapsed_ms() < STREAM_SOFT_BUDGET_MS then
     local official = search_youtube_web(query .. " official audio")
     step("official_search", { count = (official and #official) or 0 })
     if official and #official > 0 then
