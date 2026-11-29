@@ -22,6 +22,12 @@
 - 新增 `debug_stream_latest` 埋点（步骤耗时、候选数量、选中视频、player 结果、最终错误），便于定位线上问题。
 - 实测确认：音频 `googlevideo` 直连不可达、走系统代理正常；宿主 2.1.0 原生音频缓存已使用系统代理，无需插件额外处理。
 
+### 🧯 规避宿主 lua_dardo_plus 的 string.gmatch 缺陷
+- Lazer 2.1.0 内置 Lua 解释器的 `string.gmatch` 实现有缺陷（推进位置计算错误）：对 `"6:30"` 这类时长会抛 RangeError，被宿主包装成 `PluginException` 并显示“音乐插件无响应”。未缓存歌曲的搜索解析因此全部失败，而命中流缓存的歌曲不受影响。
+- 已移除 `stream.lua` / `lyrics.lua` 中全部 `string.gmatch`，改为纯字符串切分（`MM:SS` / `HH:MM:SS` 与文本分行）。
+- 同时修复 `resolve_artist` 的 `gsub` trim 与 Topic 频道匹配在宿主正则下的失效问题。
+- 新增静态回归守卫测试：插件源码禁止再出现 `string.gmatch`。
+
 ### 📦 其他
 - 版本号升级至 `0.2.4`；新增 `test/test_v024.lua`，覆盖解析重写、官方兜底、歌手熔断与调试埋点。
 
