@@ -29,6 +29,44 @@ local function current_time_seconds()
   return 0
 end
 
+--- 传输层危险头黑名单：旧版本插件缓存可能还带着静态 Range/Connection 头，
+--- 命中时若原样下发，会覆盖播放器自身的 Range 管理 (seek 失败 / MPV Failed to open)。
+--- 读取侧就地净化，保证升级后 2 小时 TTL 内的旧缓存条目也立即安全。
+local FORBIDDEN_HEADER_NAMES = {
+  ["range"] = true,
+  ["connection"] = true,
+  ["accept-encoding"] = true,
+  ["content-length"] = true,
+  ["host"] = true,
+  ["transfer-encoding"] = true,
+  ["cookie"] = true,
+  ["authorization"] = true
+}
+
+local function sanitize_cached_headers(stream)
+  local headers = stream and stream.headers
+  if type(headers) ~= "table" then return end
+  local dirty = false
+  local clean = {}
+  for k, v in pairs(headers) do
+    local lk = string.lower(tostring(k))
+    if FORBIDDEN_HEADER_NAMES[lk] then
+      dirty = true
+    elseif type(v) == "string" and string.len(v) > 0 then
+      clean[k] = v
+    else
+      dirty = true
+    end
+  end
+  if dirty then
+    if next(clean) == nil then
+      stream.headers = nil
+    else
+      stream.headers = clean
+    end
+  end
+end
+
 local function touch_l1_key(key)
   for i, k in ipairs(cache._l1_order) do
     if k == key then
@@ -56,6 +94,7 @@ function cache.get_stream(track_id)
   local l1_entry = cache._l1[clean_id]
   if l1_entry and l1_entry.stream and l1_entry.stream.url then
     if now_s == 0 or (l1_entry.expire_at and l1_entry.expire_at > now_s) then
+      sanitize_cached_headers(l1_entry.stream)
       touch_l1_key(clean_id)
       return l1_entry.stream, l1_entry.video_id, "L1"
     else
@@ -69,6 +108,7 @@ function cache.get_stream(track_id)
   if l2_data and type(l2_data) == "table" and l2_data.stream and l2_data.stream.url then
     local expire_at = tonumber(l2_data.expire_at) or 0
     if now_s == 0 or expire_at > now_s then
+      sanitize_cached_headers(l2_data.stream)
       -- 回填 L1 内存
       cache._l1[clean_id] = {
         stream = l2_data.stream,

@@ -315,6 +315,37 @@ local function search_youtube_web(query_text)
   return candidates
 end
 
+--- 清洗下发给宿主播放器/下载器的请求头
+--- 关键约束：宿主 just_audio 在带自定义头加载时会启用本地 loopback 代理注入头，
+--- 而其合并顺序是"播放器请求头先入、插件头后写覆盖"。若下发静态 Range，
+--- mpv 每次 seek 的 `Range: bytes=N-` 都会被覆盖回 `bytes=0-`，导致流校验失败
+--- (MPV: Failed to open)；Connection 属 hop-by-hop 头，Accept-Encoding 会干扰
+--- 播放器自身的压缩协商。这些传输层头一律不下发，由播放器按需自管；
+--- 身份头 (UA/Origin/Referer) 保留，googlevideo 风控仍依赖它们。
+local FORBIDDEN_STREAM_HEADERS = {
+  ["range"] = true,
+  ["connection"] = true,
+  ["accept-encoding"] = true,
+  ["content-length"] = true,
+  ["host"] = true,
+  ["transfer-encoding"] = true,
+  ["cookie"] = true,
+  ["authorization"] = true
+}
+
+local function sanitize_stream_headers(headers)
+  if type(headers) ~= "table" then return nil end
+  local out = {}
+  for k, v in pairs(headers) do
+    local lk = string.lower(tostring(k))
+    if not FORBIDDEN_STREAM_HEADERS[lk] and type(v) == "string" and string.len(v) > 0 then
+      out[k] = v
+    end
+  end
+  if next(out) == nil then return nil end
+  return out
+end
+
 --- 通过 VisionOS 协议提取 YouTube 原生免加密直链
 local function extract_player_stream(video_id)
   local visitor = ensure_visitor_data()
@@ -397,15 +428,11 @@ local function extract_player_stream(video_id)
           contentType = mime,
           size = tonumber(chosen.contentLength) or 0,
           transcoded = false,
-          headers = {
+          headers = sanitize_stream_headers({
             ["User-Agent"] = constants.CLIENT_VISIONOS.userAgent,
             ["Origin"] = constants.HOST_YOUTUBE,
-            ["Referer"] = constants.HOST_YOUTUBE .. "/",
-            ["Range"] = "bytes=0-",
-            ["Accept"] = "*/*",
-            ["Accept-Encoding"] = "identity",
-            ["Connection"] = "keep-alive"
-          }
+            ["Referer"] = constants.HOST_YOUTUBE .. "/"
+          })
         }
       end
     end
