@@ -4,6 +4,27 @@
 
 ---
 
+## 🔧 v0.2.5 (2026-12-01) - MPV 引擎 loopback 代理崩溃止血（音频流请求头契约）
+
+### 🩹 背景：nextgen 开发版 MPV 引擎 × Spotube 的组合崩溃
+- Lazer nextgen（`de4e8b9` 起）加入 MPV 引擎切换后，带自定义请求头的音源加载会激活宿主 `just_audio` 的本地 loopback 头注入代理，播放 URL 被改写为 `http://127.0.0.1:<port>/videoplayback?...`。
+- 代理合并头时"播放器请求头先入、插件头后写覆盖"，旧版插件下发的静态 `Range: bytes=0-` 会覆盖 mpv 每次 seek 的 `Range: bytes=N-`，流校验失败报 `MPV: [error] stream: Failed to open http://127.0.0.1:...`，经 AutoMix essential 操作队列级联放大为整个播放器崩溃。
+
+### 🧹 音频流请求头契约（stream.lua）
+- 新增 `sanitize_stream_headers`：下发前剥离传输层危险头（`Range` / `Connection` / `Accept-Encoding` / `Content-Length` / `Host` / `Transfer-Encoding` / `Cookie` / `Authorization`）。
+- 保留 `User-Agent` / `Origin` / `Referer` 身份头 —— googlevideo 风控仍依赖它们。
+- mpv / ffmpeg 的 http 协议与宿主下载器本就自管 Range，插件不再越俎代庖。
+
+### 🧯 读取侧缓存净化（cache.lua）
+- 新增 `sanitize_cached_headers`：L1 / L2 缓存命中时就地净化危险头。
+- 升级后 2 小时 TTL 内的旧版本缓存条目**立即安全**，无需用户清理缓存或重启。
+
+### ✅ 测试
+- `test_v025.lua` 新增 5 个用例：静态契约校验、端到端解析输出头、L1/L2 旧缓存净化、全危险头收敛为 nil。
+- 兼容性：纯 Lua 字节流操作（无 `string.match` / `%d` 模式），旧版宿主（2.0.210+）与 nextgen 开发版均可直接使用；不改版本号契约外的任何行为。
+
+---
+
 ## 🚀 v0.2.4 (2026-11-29) - YouTube 搜索解析重构、官方音频兜底与插件超时根治
 
 ### ⚡ 根治“音乐插件无响应”（Lua 指令预算 25 万）
